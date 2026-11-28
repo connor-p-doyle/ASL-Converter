@@ -39,6 +39,7 @@ interface ActiveToken {
 
 const LLM_LABEL = `LLM · ${GLOSS_MODEL}`;
 const MOCK_LABEL = 'Local mock engine';
+const EDUCATION_THEME_KEY = 'voice-os.education-theme';
 
 function defaultSpeaker(mode: AppMode, level: LearnerLevel): string {
   if (mode === 'corporate') return 'You';
@@ -57,6 +58,13 @@ export default function App() {
   const [isTranslating, setIsTranslating] = useState(false);
   const [showDemos, setShowDemos] = useState(false);
   const [practicePick, setPracticePick] = useState<string | null>(null);
+  const [educationDarkMode, setEducationDarkMode] = useState(() => {
+    try {
+      return window.localStorage.getItem(EDUCATION_THEME_KEY) === 'dark';
+    } catch {
+      return false;
+    }
+  });
   const requestIdRef = useRef(0);
 
   const corporate = state.mode === 'corporate';
@@ -148,6 +156,16 @@ export default function App() {
     setSpeakerName(defaultSpeaker('education', learnerLevel));
   };
 
+  const toggleEducationTheme = () => {
+    const darkMode = !educationDarkMode;
+    setEducationDarkMode(darkMode);
+    try {
+      window.localStorage.setItem(EDUCATION_THEME_KEY, darkMode ? 'dark' : 'light');
+    } catch {
+      // Keep the selected mode for this session if storage is unavailable.
+    }
+  };
+
   const handleSourceChange = (audioSource: AudioSource) => patch({ audioSource });
 
   const toggleListening = () => {
@@ -203,7 +221,7 @@ export default function App() {
       facialCue={state.facialCue}
       emotionTag={state.emotionTag}
       playKey={playKey}
-      theme={corporate ? 'dark' : 'kids'}
+      theme={corporate || educationDarkMode ? 'dark' : 'kids'}
       className="absolute inset-0"
       onTokenChange={handleTokenChange}
     />
@@ -299,10 +317,11 @@ export default function App() {
 
   return (
     <div
+      data-theme={corporate ? undefined : educationDarkMode ? 'dark' : 'light'}
       className={`min-h-full transition-colors duration-300 ${
         corporate
           ? 'bg-[#F8F6FF] text-[#27253C]'
-          : 'sona-app-background text-slate-800'
+          : 'education-theme text-slate-800'
       }`}
     >
       <div className={corporate ? 'mx-auto flex max-w-[82rem] flex-col gap-4 px-4 py-4 sm:px-6' : 'mx-auto max-w-[865px]'}>
@@ -381,6 +400,8 @@ export default function App() {
               signerViewport={avatar}
               learnerLevel={state.learnerLevel}
               onLearnerLevelChange={handleLearnerLevelChange}
+              darkMode={educationDarkMode}
+              onToggleTheme={toggleEducationTheme}
               speakerName={speakerName}
               onReplay={() => setPlayKey((k) => k + 1)}
               onToggleListening={toggleListening}
@@ -425,7 +446,7 @@ export default function App() {
           </main>
         )}
 
-        <footer className={`pb-4 text-center text-[11px] ${corporate ? 'text-[#64607D]' : 'text-slate-400'}`}>
+        <footer className={`pb-4 text-center text-[11px] ${corporate ? 'text-[#64607D]' : 'text-slate-600'}`}>
           Sign animations are simplified approximations. Validate with Deaf ASL users before relying on them.
         </footer>
       </div>
