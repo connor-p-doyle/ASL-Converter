@@ -268,14 +268,12 @@ export default function App() {
   /* ---------------- render ---------------- */
 
   return (
-    <div
-      className={`min-h-full transition-colors duration-500 ${
-        corporate
-          ? 'bg-[radial-gradient(ellipse_at_top,_#1e1b4b_0%,_#0b0d12_60%)] text-slate-100'
-          : 'bg-[#fafafa] text-slate-800'
-      }`}
-    >
-      <div className={corporate ? 'mx-auto flex max-w-[90rem] flex-col gap-6 px-4 py-5 sm:px-6' : 'mx-auto max-w-[865px]'}>
+    <div className="sona-app-background">
+      <div
+        className={corporate
+          ? 'mx-auto flex max-w-[90rem] flex-col gap-6 rounded-3xl bg-[radial-gradient(ellipse_at_top,_#1e1b4b_0%,_#0b0d12_60%)] px-4 py-5 text-slate-100 sm:px-6'
+          : 'mx-auto max-w-[865px] text-slate-800'}
+      >
         {corporate && (
           <header className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -371,7 +369,7 @@ export default function App() {
             />
 
             <details className="px-4 py-2 text-sm text-[#5356AD]">
-              <summary className="w-fit cursor-pointer font-bold">Sign practice</summary>
+              <summary className="education-disclosure-button">Sign practice</summary>
               <div className="mt-3 grid gap-3">
                 {state.aslGlossTokens.length > 0 && (
                   <div className={`flex flex-wrap items-center justify-center gap-2 ${state.learnerLevel === 'classroom' ? 'font-sans' : 'font-kids'}`}>

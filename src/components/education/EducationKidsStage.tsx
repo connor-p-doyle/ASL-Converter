@@ -108,7 +108,7 @@ export default function EducationKidsStage({
 
   return (
     <div className="education-stage">
-      <aside aria-label="Lesson settings" className="education-sidebar">
+      <aside aria-label="Education sidebar" className="education-sidebar">
         <nav aria-label="Sona editions" className="education-editions">
           <button
             type="button"
@@ -117,38 +117,38 @@ export default function EducationKidsStage({
           >
             Edu
           </button>
-          {onExitEducation && <button type="button" onClick={onExitEducation}>Life</button>}
+          {onExitEducation && <button type="button" onClick={onExitEducation}>Corporate</button>}
         </nav>
-        <button
-          type="button"
-          aria-expanded={settingsOpen}
-          aria-controls={settingsId}
-          onClick={() => setSettingsOpen(!settingsOpen)}
-          className="education-tools-button"
-        >
-          Learning tools
-        </button>
-        <div id={settingsId} hidden={!settingsOpen}>
-          <fieldset>
-            <legend className="sr-only">Show on stage</legend>
-            {DISPLAY_OPTIONS.filter(({ key }) => classroom || key !== 'pictures').map(({ key, label }) => (
-              <label key={key} className="education-toggle">
-                <input
-                  type="checkbox"
-                  checked={display[key]}
-                  onChange={(event) => setDisplay({ ...display, [key]: event.target.checked })}
-                />
-                {label}
-              </label>
-            ))}
-          </fieldset>
-        </div>
+        <section aria-label="Display settings" className="education-settings">
+          <button
+            type="button"
+            aria-expanded={settingsOpen}
+            aria-controls={settingsId}
+            onClick={() => setSettingsOpen(!settingsOpen)}
+            className="education-tools-button"
+          >
+            Learning tools
+          </button>
+          <div id={settingsId} hidden={!settingsOpen}>
+            <fieldset>
+              <legend className="sr-only">Show on stage</legend>
+              {DISPLAY_OPTIONS.filter(({ key }) => classroom || key !== 'pictures').map(({ key, label }) => (
+                <label key={key} className="education-toggle">
+                  <input
+                    type="checkbox"
+                    checked={display[key]}
+                    onChange={(event) => setDisplay({ ...display, [key]: event.target.checked })}
+                  />
+                  {label}
+                </label>
+              ))}
+            </fieldset>
+          </div>
+        </section>
       </aside>
 
       <div className="education-lesson">
-        <header className="education-brand">
-          <h1>sona.</h1>
-        </header>
+        <h1 className="education-brand">sona.</h1>
 
         {showCards && (
           <section aria-label="Word cards">
@@ -217,7 +217,7 @@ export default function EducationKidsStage({
         {listeningError && <p role="alert" className="text-center text-sm text-rose-800">{listeningError}</p>}
 
         <details className="education-options">
-          <summary>Lesson options</summary>
+          <summary className="education-disclosure-button">Lesson options</summary>
           <div className="mt-3 grid gap-3">
             <button
               type="button"

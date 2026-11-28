@@ -16,7 +16,6 @@
   margin-inline: auto;
   padding: 2px 18px 12px 10px;
   border-radius: 18px;
-  background: #f8f6ff;
   color: var(--edu-ink);
   font-family: var(--edu-body-font);
 }
@@ -45,9 +44,7 @@
 
 .education-editions {
   display: grid;
-  gap: 10px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #e2e0e6;
+  gap: 6px;
 }
 
 .education-editions button {
@@ -70,19 +67,23 @@
   font-weight: 800;
 }
 
+.education-settings {
+  margin-top: 8px;
+  padding-top: 4px;
+  border-top: 1px solid #e2e0e6;
+}
+
 .education-tools-button {
-  width: 100%;
-  margin-block: 28px 9px;
-  max-width: 68px;
-  color: #595959;
-  font-size: 15px;
-  line-height: 21px;
+  min-height: 44px;
+  color: var(--edu-primary);
+  font-size: 14px;
+  font-weight: 700;
   text-align: left;
 }
 
 .education-toggle {
   display: flex;
-  min-height: 47px;
+  min-height: 44px;
   align-items: center;
   gap: 5px;
   border-radius: 4px;
@@ -132,7 +133,6 @@
   min-width: 0;
   gap: 13px;
   margin-inline-start: -11px;
-  padding-top: 10px;
   padding-inline-start: 9px;
   border-inline-start: 2px solid #c3b5ff;
 }
@@ -303,6 +303,31 @@
   cursor: pointer;
 }
 
+.education-disclosure-button {
+  width: fit-content;
+  min-height: 44px;
+  padding: 11px 14px;
+  border: 1px solid #5356ad;
+  border-radius: 4px;
+  background: white;
+  color: #5356ad;
+  font-family: var(--edu-body-font, Raleway, system-ui, sans-serif);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.education-disclosure-button:hover,
+details[open] > .education-disclosure-button {
+  background: #ede8ff;
+}
+
+.education-disclosure-button:focus-visible {
+  outline: 2px solid #5356ad;
+  outline-offset: 3px;
+}
+
 @media (max-width: 550px) {
   .education-stage {
     grid-template-columns: minmax(0, 1fr);
@@ -314,35 +339,26 @@
     padding-block: 6px;
   }
 
+  .education-settings fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+  }
+
   .education-lesson {
     margin-inline-start: 0;
     padding-inline-start: 0;
     border-inline-start: 0;
     border-block-start: 2px solid #c3b5ff;
+    padding-block-start: 8px;
   }
 
   .education-editions {
     display: flex;
-    padding-bottom: 5px;
   }
 
   .education-editions button:not([aria-current]) {
     padding-inline: 9px;
-  }
-
-  .education-tools-button {
-    max-width: none;
-    margin-block: 8px;
-  }
-
-  .education-sidebar fieldset {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: 12px;
-  }
-
-  .education-toggle {
-    min-height: 34px;
   }
 
   .education-cards {
