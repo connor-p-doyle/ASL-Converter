@@ -81,6 +81,7 @@ const THEMES = {
     active: 'border-amber-200/60 bg-linear-to-br from-[#FBBF24] to-[#F59E0B] text-[#241504]',
     completed: 'bg-[#F59E0B]/15 text-[#FDE68A]',
     upcoming: 'bg-[#1E293B]/65 text-slate-200',
+    subtitle: 'text-[#FDE68A]',
     hand: { fill: '#E6BFB1', shade: '#BD8E83', outline: '#563742', motion: '#FBBF24' },
   },
   dark: {
@@ -89,11 +90,78 @@ const THEMES = {
     active: 'border-sky-200/60 bg-linear-to-br from-[#7DD3FC] to-[#38BDF8] text-[#08233B]',
     completed: 'bg-[#38BDF8]/15 text-[#BAE6FD]',
     upcoming: 'bg-[#0F172A]/65 text-slate-200',
+    subtitle: 'text-[#BAE6FD]',
     hand: { fill: '#BAD8F5', shade: '#81A9CB', outline: '#2B4567', motion: '#7DD3FC' },
   },
 } as const;
 
 type CardVariant = keyof typeof THEMES;
+
+// English syllable boundaries for common captions and spellings with ambiguous vowel groups.
+const SYLLABLE_BREAKS: Readonly<Record<string, readonly number[]>> = {
+  accessibility: [2, 5, 7, 10, 11],
+  agree: [1],
+  classroom: [5],
+  education: [2, 3, 5],
+  finish: [3],
+  hello: [3],
+  idea: [1, 3],
+  meeting: [4],
+  morning: [4],
+  question: [4],
+  ready: [4],
+  rhythm: [5],
+  sorry: [3],
+  today: [2],
+  tomorrow: [2, 5],
+  translation: [5, 7],
+  understand: [2, 5],
+  welcome: [3],
+};
+
+function approximateSyllableBreaks(word: string): number[] {
+  const vowels = Array.from(word.matchAll(/[aeiouy]+/g));
+  const final = vowels.at(-1);
+  const silentEnding = (word.endsWith('e') && !/[^aeiouy]le$/.test(word)) || /[^td]ed$/.test(word);
+  if (final?.[0] === 'e' && silentEnding) vowels.pop();
+
+  return vowels.slice(1).map(({ index }) => {
+    const onset = word.slice(Math.max(0, index - 2), index)
+      .match(/(?:ch|ph|sh|th|wh|[bcfgkps]l|[bcdfgpt]r|[bcdfghjklmnpqrstvwxyz])$/);
+    return index - (onset?.[0].length ?? 0);
+  });
+}
+
+function syllableGuide(word: string): string {
+  const normalized = word.toLowerCase();
+  const breaks = Object.hasOwn(SYLLABLE_BREAKS, normalized)
+    ? SYLLABLE_BREAKS[normalized] ?? []
+    : approximateSyllableBreaks(normalized);
+  let start = 0;
+  return [...breaks, word.length].map((end) => {
+    const syllable = word.slice(start, end);
+    start = end;
+    return syllable;
+  }).join('·');
+}
+
+function LipSubtitle({ word, variant }: { word: string; variant: CardVariant }) {
+  const caption = word.trim().replace(/\s+/g, ' ');
+  if (!/[\p{L}\p{N}]/u.test(caption)) return null;
+
+  const theme = THEMES[variant];
+  const subtitle = caption.replace(/[\p{L}\p{M}]+/gu, (part) => /^[a-z]+$/i.test(part) ? syllableGuide(part) : part);
+
+  return (
+    <div className={`flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 rounded-lg border border-white/15 px-3 py-1.5 font-sans ${theme.surface}`}>
+      <span className="shrink-0 text-xs font-medium text-slate-200">Read lips</span>
+      <p className={`min-w-0 flex-1 text-sm font-semibold leading-snug tracking-wide [overflow-wrap:anywhere] ${theme.subtitle}`}>
+        <span className="sr-only">{caption}</span>
+        <span aria-hidden="true">{subtitle}</span>
+      </p>
+    </div>
+  );
+}
 
 function getHandshape(character: string): LetterShape | undefined {
   const key = character.toUpperCase();
@@ -200,6 +268,8 @@ interface FingerspellCardProps {
   intervalMs?: number;
   /** `light` is Education's warm palette and `dark` is Corporate's cool palette. */
   variant?: CardVariant;
+  /** Replace handshapes with a syllable guide in Read Lips mode. */
+  viewMode?: 'both' | 'sign' | 'lips';
   compact?: boolean;
   /** Show only the sequence, for use beside the 3D hands. */
   inline?: boolean;
@@ -209,9 +279,12 @@ export default function FingerspellCard({
   word,
   autoPlay = true,
   intervalMs = 650,
+  variant = 'dark',
+  viewMode = 'both',
   ...props
 }: FingerspellCardProps) {
   const spelling = useMemo(() => word.toUpperCase().replace(/[^A-Z0-9]/g, ''), [word]);
+  if (viewMode === 'lips') return <LipSubtitle word={word} variant={variant} />;
   if (spelling.length === 0) return null;
 
   const playing = autoPlay && props.activeIndex === undefined;
@@ -223,6 +296,7 @@ export default function FingerspellCard({
       spelling={spelling}
       delay={delay}
       playing={playing}
+      variant={variant}
       {...props}
     />
   );

@@ -2,20 +2,25 @@
  * PERSON 2 — ASL stage: hero-scaled floating 3D hands + floating 3D lips.
  *
  * No character at all (no head, face, torso or forearms). The 3D scene holds
- * only:
- *  - two sculpted hands (beveled palm, three-joint tapered fingers, knuckles,
- *    nails) that end cleanly at the wrist in a tailored coloured cuff;
- *  - a sculpted upper + lower lip pair in the upper centre that mouths each
- *    word with visemes (open / round / wide) paced across the sign.
- * …on a dimensional radial-spotlight studio backdrop.
+ * only two sculpted hands (ending at the wrist in a tailored cuff) and a
+ * sculpted upper + lower lip pair, on a radial-spotlight studio backdrop.
  *
- * Around the stage: a left checklist rail (sign progress), a top bar (phrase
- * title + EDU/CORP badge), a live caption bar under the hands, and a bottom
- * control dock (speed slider 0.5×–1.5× + replay).
+ * View modes (top-bar toggle): `Sign + Lips` (default), `Sign Only`
+ * (lips hidden, hands larger) and `Read Lips` (hands hidden, lips in hero
+ * close-up with stronger articulation). Modes blend smoothly.
  *
- * Motion: a playback clock advances by real time × speed (so the slider never
- * jumps), keyframes and inter-sign glides use cubic ease-in-out, wrist angles
- * come from invisible two-bone IK, and hand orientation is slerped per frame.
+ * Human-like motion:
+ *  - Wrist position and palm roll follow their targets through under-damped
+ *    springs (momentum, slight overshoot, settle) instead of linear tweens.
+ *  - Fingers lag the wrist and cascade index → pinky (~20 ms apart), each on
+ *    its own spring, so hands flex like tendons rather than in unison.
+ *  - Breathing drift, low-frequency wander, pronation coupled to vertical
+ *    velocity, and dominant / non-dominant asymmetry keep hands alive.
+ *  - Lips co-articulate: visemes blend into their neighbours and run through
+ *    muscle-like springs (open / round / wide / corner tension / lower-lip tuck).
+ *
+ * Around the stage: sign checklist rail, top bar (title, view toggle, EDU/CORP
+ * badge), live subtitle bar, and a speed slider dock (0.5×–1.5×) with replay.
  *
  * Edition: `edition` (or `theme`: 'kids' → Education, 'dark' → Corporate).
  * Props are read through refs inside the render loop, so changing them never
@@ -53,13 +58,21 @@ interface AslAvatarCanvasProps {
   /** Song / lesson / phrase title shown in the top bar (defaults to the gloss phrase). */
   title?: string;
   className?: string;
-  /** Show the live caption bar. */
+  /** Show the live subtitle bar. */
   showLabel?: boolean;
   /** Show the speed slider + replay dock. */
   showControls?: boolean;
   onTokenChange?: (index: number, token: string | null, fingerspelled: boolean) => void;
   onSequenceEnd?: () => void;
 }
+
+type ViewMode = 'both' | 'hands' | 'lips';
+
+const VIEW_MODES: Array<{ value: ViewMode; label: string }> = [
+  { value: 'both', label: 'Sign + Lips' },
+  { value: 'hands', label: 'Sign Only' },
+  { value: 'lips', label: 'Read Lips' },
+];
 
 /* ------------------------------------------------------------------ */
 /* Sequencing                                                          */
@@ -70,10 +83,6 @@ const GAP_MS = 220;
 const LETTER_MS = 380;
 /** Glide from the rest pose into the first sign. */
 const LEAD_IN_MS = 320;
-/** Settle time when a sign starts (absorbs any residual offset). */
-const SIGN_SETTLE_MS = 90;
-/** Glide back to rest after the last sign. */
-const REST_BLEND_MS = 450;
 /** Idle pause between loops. */
 const LOOP_PAUSE_MS = 900;
 /** Fraction of each fingerspelled letter spent morphing from the previous one. */
@@ -92,21 +101,31 @@ const AFFIRMATIONS = new Set(['YES', 'GOOD', 'UNDERSTAND', 'RIGHT', 'OK', 'SURE'
 /* ---------- visemes (mouth shapes) ---------- */
 
 interface Viseme {
+  /** Jaw drop / lip parting. */
   open: number;
+  /** Pucker (rounded vowels). */
   round: number;
+  /** Spread (smile / E / I). */
   wide: number;
+  /** Corner tension / lip press (bilabials, tense vowels). */
+  tension: number;
+  /** Lower lip tucked under the upper teeth (F / V). */
+  tuck: number;
 }
 
-const VIS_REST: Viseme = { open: 0.05, round: 0, wide: 0.05 };
-const VIS_CLOSED: Viseme = { open: 0, round: 0, wide: 0 };
-const VIS_A: Viseme = { open: 1, round: 0, wide: 0.25 };
-const VIS_E: Viseme = { open: 0.45, round: 0, wide: 0.85 };
-const VIS_I: Viseme = { open: 0.32, round: 0, wide: 1 };
-const VIS_O: Viseme = { open: 0.75, round: 0.85, wide: 0 };
-const VIS_U: Viseme = { open: 0.28, round: 1, wide: 0 };
-const VIS_F: Viseme = { open: 0.12, round: 0, wide: 0.3 };
-const VIS_R: Viseme = { open: 0.3, round: 0.5, wide: 0 };
-const VIS_CONS: Viseme = { open: 0.3, round: 0, wide: 0.35 };
+const VIS_KEYS = ['open', 'round', 'wide', 'tension', 'tuck'] as const;
+
+const vis = (open: number, round: number, wide: number, tension: number, tuck: number): Viseme => ({ open, round, wide, tension, tuck });
+const VIS_REST = vis(0.04, 0, 0.05, 0, 0);
+const VIS_CLOSED = vis(0, 0, 0.05, 0.7, 0); // M B P: bilabial closure
+const VIS_A = vis(1, 0, 0.25, 0, 0);
+const VIS_E = vis(0.45, 0, 0.85, 0.35, 0);
+const VIS_I = vis(0.3, 0, 1, 0.45, 0);
+const VIS_O = vis(0.72, 0.9, 0, 0.1, 0);
+const VIS_U = vis(0.25, 1, 0, 0.25, 0);
+const VIS_F = vis(0.1, 0, 0.3, 0.2, 1);
+const VIS_R = vis(0.3, 0.55, 0, 0.15, 0);
+const VIS_CONS = vis(0.3, 0, 0.35, 0.1, 0);
 const MAX_VISEMES = 8;
 
 function letterViseme(ch: string): Viseme {
@@ -152,7 +171,7 @@ function visemeTrack(word: string): Viseme[] {
 
 interface SeqItem {
   token: string;
-  /** English word being mouthed / shown in the caption. */
+  /** English word being mouthed / shown in the subtitle. */
   word: string;
   start: number;
   duration: number;
@@ -224,23 +243,30 @@ function buildSequence(tokens: string[]): Sequence {
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const easeInOutCubic = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
+const smootherstep = (u: number) => u * u * u * (u * (u * 6 - 15) + 10);
 /** Frame-rate independent smoothing factor. */
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 const letterOffset = (u: number, length: number) => clamp(u, 0, 0.9999) * length;
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 function mixViseme(a: Viseme, b: Viseme, e: number, out: Viseme): Viseme {
-  out.open = a.open + (b.open - a.open) * e;
-  out.round = a.round + (b.round - a.round) * e;
-  out.wide = a.wide + (b.wide - a.wide) * e;
+  for (const k of VIS_KEYS) out[k] = a[k] + (b[k] - a[k]) * e;
   return out;
 }
 
-/** Hold each viseme for the first half of its slot, then ease into the next. */
-function sampleViseme(track: Viseme[], u: number, out: Viseme): Viseme {
-  const f = letterOffset(u, track.length);
+/**
+ * Co-articulated viseme sample: each viseme peaks at the centre of its slot and
+ * blends smoothly into its neighbours (anticipation + carry-over), easing in
+ * from rest at the start of the word and back toward rest at the end.
+ */
+function sampleVisemeCoart(track: Viseme[], u: number, out: Viseme): Viseme {
+  const n = track.length;
+  const f = clamp(u, 0, 1) * n - 0.5;
+  if (f <= 0) return mixViseme(VIS_REST, track[0], smootherstep(clamp((f + 0.5) / 0.5, 0, 1)), out);
   const i = Math.floor(f);
-  const next = track[i + 1] ?? VIS_REST;
-  return mixViseme(track[i], next, easeInOutCubic(clamp((f - i - 0.5) / 0.5, 0, 1)), out);
+  const a = track[Math.min(i, n - 1)];
+  const b = i + 1 < n ? track[i + 1] : VIS_REST;
+  return mixViseme(a, b, smootherstep(f - i), out);
 }
 
 /* ------------------------------------------------------------------ */
@@ -280,21 +306,26 @@ function mixInto(a: ResolvedPose, b: ResolvedPose, e: number, out: ResolvedPose)
   return out;
 }
 
-function copyInto(src: ResolvedPose, out: ResolvedPose): ResolvedPose {
-  out.pos.copy(src.pos);
-  for (let i = 0; i < 5; i++) out.ext[i] = src.ext[i];
-  out.roll = src.roll;
-  return out;
-}
-
-/** Interpreter-style neutral rest: hands relaxed in front of the waist. */
+/**
+ * Interpreter-style neutral rest: hands relaxed in front of the waist, upright
+ * with palms turned inward (three-quarter view) rather than showing their backs.
+ */
 const REST_RIGHT: HandPose = {
   ...REST_POSE.right,
+  // Distinct, symmetric resting anchors with generous centre clearance.
+  x: Math.max(REST_POSE.right.x, 0.19),
   y: Math.max(REST_POSE.right.y, -0.18),
   z: Math.max(REST_POSE.right.z, 0.2),
+  palm: 'side',
 };
 const REST_LEFT: HandPose = REST_POSE.left
-  ? { ...REST_POSE.left, y: Math.max(REST_POSE.left.y, -0.18), z: Math.max(REST_POSE.left.z, 0.2) }
+  ? {
+      ...REST_POSE.left,
+      x: Math.min(REST_POSE.left.x, -0.19),
+      y: Math.max(REST_POSE.left.y, -0.18),
+      z: Math.max(REST_POSE.left.z, 0.2),
+      palm: 'side',
+    }
   : { ...REST_RIGHT, x: -REST_RIGHT.x };
 
 const scratchA = makeResolved();
@@ -360,103 +391,136 @@ interface EditionStyle {
   idle: number;
 }
 
+/**
+ * Global Cerulean & Teal theme: both editions share the luminous ocean stage;
+ * they differ in skin tone, cuffs, lips, posture and the edition pill.
+ */
 const EDITION_STYLES: Record<AppMode, EditionStyle> = {
   education: {
     badge: 'EDU',
-    backdropCore: '#5a2840',
-    backdropGlow: '#3B1D36',
-    backdropEdge: '#143642',
-    skin: '#d99b5f',
-    skinSheen: '#ffc79a',
-    nail: '#f4c9ae',
+    backdropCore: '#0369A1',
+    backdropGlow: '#0C4A6E',
+    backdropEdge: '#083344',
+    skin: '#d49a63',
+    skinSheen: '#ffb98a',
+    nail: '#efc6ad',
     lips: '#FB7185',
     lipsSheen: '#ffe4e6',
-    mouthInterior: '#4c0d20',
-    cuff: '#F59E0B',
-    cuffPiping: '#fde68a',
-    key: '#ffd9a8',
-    rimA: '#7ee0cf',
-    rimB: '#fdb4a6',
-    bounce: '#f59e0b',
-    hemiSky: '#ffe7cc',
-    hemiGround: '#3b1d36',
-    amplitude: 1.1,
-    shoulderX: 0.21,
+    mouthInterior: '#4a1020',
+    cuff: '#14B8A6',
+    cuffPiping: '#F59E0B',
+    key: '#ffdcb5',
+    rimA: '#bae6fd',
+    rimB: '#ffc4a8',
+    bounce: '#0e7490',
+    hemiSky: '#e0f2fe',
+    hemiGround: '#083344',
+    amplitude: 1.08,
+    shoulderX: 0.2,
     idle: 1,
   },
   corporate: {
     badge: 'CORP',
-    backdropCore: '#2a4cb0',
-    backdropGlow: '#1E3A8A',
-    backdropEdge: '#0F172A',
-    skin: '#b97655',
-    skinSheen: '#f4b693',
-    nail: '#e8b9a3',
+    backdropCore: '#0369A1',
+    backdropGlow: '#0C4A6E',
+    backdropEdge: '#083344',
+    skin: '#b87856',
+    skinSheen: '#f2ae8a',
+    nail: '#e4b7a2',
     lips: '#F472B6',
     lipsSheen: '#fce7f3',
-    mouthInterior: '#4a1230',
-    cuff: '#38BDF8',
-    cuffPiping: '#e0f2fe',
-    key: '#ffe2c2',
-    rimA: '#9dd7ff',
-    rimB: '#5eead4',
-    bounce: '#38bdf8',
-    hemiSky: '#e0ecff',
-    hemiGround: '#0f172a',
+    mouthInterior: '#45122f',
+    cuff: '#0EA5E9',
+    cuffPiping: '#bae6fd',
+    key: '#ffe2c4',
+    rimA: '#bae6fd',
+    rimB: '#7dd3fc',
+    bounce: '#0e7490',
+    hemiSky: '#e0f2fe',
+    hemiGround: '#083344',
     amplitude: 0.9,
     shoulderX: 0.18,
-    idle: 0.45,
+    idle: 0.6,
   },
 };
 
-/** Tailwind classes for the chrome around the stage (tinted, never white). */
-const CHROME: Record<AppMode, {
-  root: string;
-  rail: string;
-  bar: string;
-  caption: string;
-  dock: string;
-  border: string;
-  badge: string;
-  accentText: string;
-  activeBox: string;
-  activeDot: string;
-  mark: string;
-  thumb: string;
-}> = {
-  education: {
-    root: 'bg-[#143642]',
-    rail: 'bg-[#22101f]',
-    bar: 'bg-[#2a1428]',
-    caption: 'bg-[#1a0c19]',
-    dock: 'bg-[#22101f]',
-    border: 'border-white/10',
-    badge: 'bg-[#F59E0B] text-[#2a1600]',
-    accentText: 'text-[#F59E0B]',
-    activeBox: 'border-2 border-[#F59E0B] bg-[#F59E0B]/20',
-    activeDot: 'bg-[#F59E0B]',
-    mark: 'bg-[#F59E0B] text-[#2a1600]',
-    thumb:
-      '[&::-webkit-slider-thumb]:bg-[#F59E0B] [&::-moz-range-thumb]:bg-[#F59E0B] [&::-webkit-slider-thumb]:border-[#22101f] [&::-moz-range-thumb]:border-[#22101f]',
-  },
-  corporate: {
-    root: 'bg-[#0F172A]',
-    rail: 'bg-[#0b1530]',
-    bar: 'bg-[#0e1b3d]',
-    caption: 'bg-[#081026]',
-    dock: 'bg-[#0b1530]',
-    border: 'border-white/10',
-    badge: 'bg-[#38BDF8] text-[#04243a]',
-    accentText: 'text-[#38BDF8]',
-    activeBox: 'border-2 border-[#38BDF8] bg-[#38BDF8]/20',
-    activeDot: 'bg-[#38BDF8]',
-    mark: 'bg-[#38BDF8] text-[#04243a]',
-    thumb:
-      '[&::-webkit-slider-thumb]:bg-[#38BDF8] [&::-moz-range-thumb]:bg-[#38BDF8] [&::-webkit-slider-thumb]:border-[#0b1530] [&::-moz-range-thumb]:border-[#0b1530]',
-  },
+/** Shared chrome classes (deep slate-teal surfaces, ice-cyan hairlines, cerulean accents). */
+const CHROME = {
+  root: 'bg-[radial-gradient(120%_90%_at_60%_40%,#0C4A6E_0%,#083344_75%)]',
+  rail: 'bg-[#062438] border-r border-sky-300/15',
+  accentText: 'text-[#38BDF8]',
+  activeBox: 'border-2 border-[#0EA5E9] bg-[#0EA5E9]/20 shadow-[0_0_10px_rgba(14,165,233,0.45)]',
+  activeDot: 'bg-[#38BDF8]',
+  mark: 'bg-[#0EA5E9] text-white shadow-[0_0_18px_rgba(14,165,233,0.6)]',
+  segmentActive: 'bg-[#0284C7] text-white shadow-[0_0_12px_rgba(14,165,233,0.45)] ring-1 ring-[#0EA5E9]',
+  thumb: '[&::-webkit-slider-thumb]:bg-[#38BDF8] [&::-moz-range-thumb]:bg-[#38BDF8]',
+} as const;
+
+/** Edition pill colours. */
+const BADGE: Record<AppMode, string> = {
+  education: 'bg-[#14B8A6] text-[#03241f]',
+  corporate: 'bg-[#38BDF8] text-[#04243a]',
 };
 
-const ACCENT: Record<AppMode, string> = { education: '#F59E0B', corporate: '#38BDF8' };
+/** Shared surface for the subtitle bar and control dock. */
+const SURFACE = 'bg-[#062438]/85 backdrop-blur-md border border-sky-300/15 rounded-xl';
+
+const ACCENT = '#38BDF8';
+
+/* ------------------------------------------------------------------ */
+/* World-map motif (simplified continents, equirectangular lon/lat)     */
+/* ------------------------------------------------------------------ */
+
+const CONTINENTS: Array<Array<[number, number]>> = [
+  // North America
+  [[-168, 65], [-162, 70], [-150, 71], [-140, 69.5], [-125, 70], [-110, 73], [-95, 72], [-82, 73], [-78, 68], [-90, 63], [-82, 59], [-78, 62], [-70, 60], [-64, 60], [-56, 52], [-60, 47], [-66, 44], [-70, 42], [-74, 40], [-76, 35], [-81, 31], [-80, 26], [-82, 25], [-84, 30], [-90, 29], [-97, 27], [-97, 22], [-92, 18], [-87, 21], [-88, 16], [-83, 10], [-79, 9], [-81, 8], [-86, 12], [-92, 15], [-98, 16], [-105, 20], [-110, 23], [-112, 29], [-115, 31], [-117, 32], [-121, 35], [-124, 40], [-124, 46], [-125, 49], [-130, 54], [-135, 58], [-142, 60], [-150, 60], [-152, 58], [-158, 57], [-162, 58], [-165, 62]],
+  // Greenland
+  [[-73, 78], [-60, 82], [-40, 83], [-22, 81], [-20, 74], [-24, 70], [-32, 68], [-42, 60], [-48, 61], [-53, 66], [-56, 72], [-66, 76]],
+  // South America
+  [[-80, 9], [-75, 11], [-72, 12], [-62, 11], [-60, 8], [-52, 5], [-50, 1], [-44, -2], [-35, -5], [-35, -9], [-39, -15], [-40, -22], [-48, -26], [-53, -34], [-58, -38], [-62, -41], [-65, -45], [-68, -50], [-69, -55], [-73, -52], [-75, -45], [-73, -37], [-71, -30], [-71, -18], [-76, -14], [-81, -6], [-80, -2], [-80, 1], [-78, 4]],
+  // Eurasia
+  [[-10, 36], [-9, 43], [-2, 44], [-1, 46], [-5, 48], [2, 51], [5, 53], [8, 55], [9, 57], [5, 59], [5, 62], [11, 64], [15, 68], [20, 70], [28, 71], [40, 67], [44, 68], [56, 69], [60, 70], [68, 73], [73, 72], [80, 73], [88, 75], [100, 77], [112, 76], [120, 73], [130, 71], [140, 72], [150, 71], [160, 70], [170, 70], [180, 68], [180, 65], [172, 64], [163, 60], [160, 54], [156, 51], [155, 58], [143, 59], [137, 54], [141, 48], [135, 43], [130, 42], [129, 35], [126, 35], [126, 38], [122, 40], [121, 37], [119, 35], [121, 31], [122, 28], [119, 25], [114, 22], [110, 21], [108, 17], [109, 12], [105, 9], [103, 10], [100, 13], [100, 8], [103, 4], [101, 2], [98, 8], [98, 15], [94, 17], [92, 22], [88, 22], [86, 20], [80, 15], [78, 8], [76, 10], [73, 17], [72, 21], [67, 24], [62, 25], [57, 25], [56, 27], [52, 27], [50, 30], [48, 29], [51, 25], [56, 24], [59, 22], [55, 17], [52, 16], [45, 13], [43, 13], [39, 20], [35, 28], [34, 31], [36, 36], [30, 36], [27, 37], [26, 40], [24, 38], [22, 37], [21, 40], [19, 42], [15, 45], [13, 45], [16, 41], [18, 40], [16, 38], [12, 38], [10, 44], [7, 44], [3, 43], [3, 42], [0, 39], [-2, 37], [-5, 36]],
+  // Great Britain
+  [[-5, 50], [1, 51], [2, 53], [-1, 55], [-2, 58], [-5, 58], [-6, 56], [-5, 54], [-3, 53]],
+  // Japan
+  [[130, 31], [132, 34], [136, 35], [140, 36], [142, 40], [141, 45], [145, 44], [142, 39], [140, 34], [135, 33]],
+  // Africa
+  [[-17, 21], [-16, 27], [-10, 30], [-9, 33], [-6, 36], [0, 36], [10, 37], [11, 33], [20, 31], [25, 32], [32, 31], [34, 28], [37, 22], [39, 16], [43, 12], [51, 12], [48, 8], [42, -1], [40, -6], [39, -10], [40, -15], [35, -20], [35, -24], [32, -29], [28, -33], [20, -35], [18, -32], [15, -26], [12, -18], [13, -10], [12, -5], [9, -1], [9, 4], [4, 6], [-2, 5], [-8, 4], [-12, 7], [-15, 11], [-17, 14]],
+  // Madagascar
+  [[44, -25], [47, -25], [50, -15], [49, -12], [44, -17]],
+  // Sumatra / Java
+  [[95, 5], [98, 4], [104, -2], [106, -6], [114, -8], [120, -9], [118, -8], [110, -6], [105, -3], [100, 1]],
+  // Borneo
+  [[109, 1], [110, -3], [116, -4], [119, 1], [117, 7], [113, 3]],
+  // Australia
+  [[114, -22], [114, -34], [118, -35], [124, -33], [131, -31], [136, -35], [140, -38], [147, -39], [150, -37], [153, -28], [153, -25], [146, -19], [142, -11], [141, -17], [137, -12], [132, -11], [129, -15], [125, -14], [122, -18]],
+  // New Zealand
+  [[172, -34], [178, -38], [175, -41], [171, -44], [167, -46], [170, -42], [173, -39]],
+];
+
+/** Continents as an SVG path string in a 360 × 180 equirectangular box. */
+const WORLD_MAP_PATH = CONTINENTS.map(
+  (poly) => poly.map(([lon, lat], i) => `${i === 0 ? 'M' : 'L'}${(lon + 180).toFixed(1)} ${(90 - lat).toFixed(1)}`).join(' ') + ' Z',
+).join(' ');
+
+/** Rasterises the vector world-map path into a soft alpha mask texture. */
+function worldMapTexture(): THREE.CanvasTexture {
+  const w = 2048;
+  const h = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.scale(w / 360, h / 180);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill(new Path2D(WORLD_MAP_PATH));
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
 
 /* ------------------------------------------------------------------ */
 /* Sculpted geometry                                                   */
@@ -536,10 +600,15 @@ function lipGeometry(upper: boolean): THREE.BufferGeometry {
   for (let i = 0; i <= nu; i++) {
     const u = -1 + (2 * i) / nu;
     const falloff = 1 - u * u;
-    const t = upper ? Math.pow(falloff, 0.65) * 0.0085 : Math.pow(falloff, 0.5) * 0.011;
-    const bow = upper ? 0.0022 * Math.exp(-((Math.abs(u) - 0.2) ** 2) / 0.012) - 0.0012 * Math.exp(-(u * u) / 0.006) : 0;
-    const yc = upper ? t * 0.62 + bow : -t * 0.58;
-    const zc = 0.007 * falloff;
+    // ~25% slimmer than before; the upper lip thins toward the corners, the lower
+    // lip is fullest just either side of centre with a soft central flattening.
+    const t = upper
+      ? Math.pow(falloff, 0.75) * 0.0064
+      : Math.pow(falloff, 0.6) * 0.0083 * (1 - 0.12 * Math.exp(-(u * u) / 0.015));
+    // Crisp cupid's bow: two defined peaks with a narrow central dip (philtrum).
+    const bow = upper ? 0.0016 * Math.exp(-((Math.abs(u) - 0.17) ** 2) / 0.007) - 0.001 * Math.exp(-(u * u) / 0.0035) : 0;
+    const yc = upper ? t * 0.6 + bow : -t * 0.56;
+    const zc = 0.0055 * falloff;
     const openDy = (upper ? 0.0035 : -0.016) * Math.pow(falloff, 0.8);
     for (let j = 0; j <= nv; j++) {
       const v = (j / nv) * Math.PI * 2;
@@ -565,67 +634,106 @@ function lipGeometry(upper: boolean): THREE.BufferGeometry {
   return geo;
 }
 
-/** Radial spotlight backdrop with a soft top pool and fine grain (no banding). */
+/**
+ * Velvety radial backdrop (core → glow → edge), computed per pixel with a
+ * smooth falloff curve and ±1.5-level dither so there is no visible banding.
+ */
 function backdropTexture(style: EditionStyle): THREE.CanvasTexture {
-  const size = 512;
+  const size = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    const g = ctx.createRadialGradient(size * 0.5, size * 0.44, size * 0.02, size * 0.5, size * 0.48, size * 0.72);
-    g.addColorStop(0, style.backdropCore);
-    g.addColorStop(0.38, style.backdropGlow);
-    g.addColorStop(1, style.backdropEdge);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, size, size);
-
-    // Soft overhead pool behind the lips.
-    const pool = ctx.createRadialGradient(size * 0.5, size * 0.24, 0, size * 0.5, size * 0.24, size * 0.3);
-    pool.addColorStop(0, 'rgba(255,255,255,0.08)');
-    pool.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = pool;
-    ctx.fillRect(0, 0, size, size);
-
-    // Curved "cyclorama" horizon: a faint, wide arc where the wall would meet the floor.
-    const horizon = ctx.createLinearGradient(0, size * 0.72, 0, size);
-    horizon.addColorStop(0, 'rgba(0,0,0,0)');
-    horizon.addColorStop(1, 'rgba(0,0,0,0.28)');
-    ctx.fillStyle = horizon;
-    ctx.beginPath();
-    ctx.ellipse(size * 0.5, size * 1.15, size * 0.9, size * 0.42, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    const img = ctx.getImageData(0, 0, size, size);
-    for (let i = 0; i < img.data.length; i += 4) {
-      const n = (Math.random() - 0.5) * 6;
-      img.data[i] += n;
-      img.data[i + 1] += n;
-      img.data[i + 2] += n;
+    const core = new THREE.Color(style.backdropCore);
+    const glow = new THREE.Color(style.backdropGlow);
+    const edge = new THREE.Color(style.backdropEdge);
+    const c = new THREE.Color();
+    const img = ctx.createImageData(size, size);
+    const cx = 0.5;
+    const cy = 0.42;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const dx = x / size - cx;
+        const dy = (y / size - cy) * 1.15;
+        const r = clamp(Math.sqrt(dx * dx + dy * dy) / 0.78, 0, 1);
+        // Smooth two-stage falloff: core → glow over the first 45%, glow → edge after.
+        if (r < 0.45) c.copy(core).lerp(glow, smootherstep(r / 0.45));
+        else c.copy(glow).lerp(edge, smootherstep((r - 0.45) / 0.55));
+        // Soft overhead key-light pool above the stage centre.
+        const py = y / size - 0.3;
+        const pool = Math.exp(-(dx * dx * 6 + py * py * 9)) * 0.05;
+        const i = (y * size + x) * 4;
+        const dither = Math.random() * 3 - 1.5;
+        img.data[i] = clamp(c.r * 255 + pool * 255 + dither, 0, 255);
+        img.data[i + 1] = clamp(c.g * 255 + pool * 235 + dither, 0, 255);
+        img.data[i + 2] = clamp(c.b * 255 + pool * 225 + dither, 0, 255);
+        img.data[i + 3] = 255;
+      }
     }
     ctx.putImageData(img, 0, 0);
   }
   const tex = new THREE.CanvasTexture(canvas);
+  // Pixel values are written as display (sRGB) colours.
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
 /* ------------------------------------------------------------------ */
-/* Rig                                                                 */
+/* Rig + biomechanics                                                  */
 /* ------------------------------------------------------------------ */
 
 const UP = new THREE.Vector3(0, 1, 0);
 /** Body-frame centre that amplitude scales around. */
 const SIGN_CENTER = new THREE.Vector3(0, 0.2, 0.22);
-/** Hero scale applied to the hand models. */
-const HAND_SCALE = 1.5;
-/** Lip sculpture scale. */
+/** Hero scale applied to the hand models (~35% larger than the previous 1.5). */
+const HAND_SCALE = 2.02;
+/** Extra scale / lift for the hands in `Sign Only`. */
+const HANDS_FOCUS_SCALE = 0.08;
+/** `Sign Only`: lift the hands toward the stage centre (the frame clamp keeps fingertips in view). */
+const HANDS_FOCUS_LIFT = 0.06;
+/** Lip sculpture scale in `Sign + Lips`, and in the `Read Lips` close-up (~40% of width). */
 const LIP_SCALE = 4;
-/** Lips sit in the upper-centre of the stage. */
-const LIPS_POS = new THREE.Vector3(0, 0.235, 0.06);
+const LIP_SCALE_FOCUS = 6.25;
+/**
+ * Hard layout zones, in stage units (visible frame ≈ x −0.50…0.50, y −0.32…0.42):
+ *  - `Sign + Lips`: lips locked high (~80% of frame height); the top of either
+ *    hand can never rise above HANDS_CEILING_Y (~42% of height) → ≥ 0.16 clear
+ *    space under the lips even with the mouth fully open.
+ *  - `Read Lips`: lips centred slightly above middle.
+ *  - Always: each hand's inner edge stays ≥ CENTER_BUFFER from x = 0 (≥ 0.12
+ *    empty gap between the hands), and no hand leaves the top of the frame.
+ */
+const LIPS_POS = new THREE.Vector3(0, 0.27, 0.06);
+const LIPS_FOCUS_Y = 0.08;
+const HANDS_CEILING_Y = -0.01;
+const CENTER_BUFFER = 0.06;
+const FRAME_TOP_Y = 0.41;
+/**
+ * Wrist pitch: the virtual forearm direction is flattened toward the screen
+ * plane and lifted slightly.
+ */
+const WRIST_DEPTH_FLATTEN = 0.35;
+const WRIST_MIN_UP = 0.45;
+/** Minimum clear gap kept between the hands and the lips in `Sign + Lips`. */
+const LIP_CLEARANCE = 0.02;
+
+/** Wrist spring: slightly under-damped → momentum, small overshoot, settle. */
+const WRIST_OMEGA = 17;
+const WRIST_ZETA = 0.72;
+const ROLL_ZETA = 0.8;
+/** Finger springs: near-critical so curls land cleanly. */
+const FINGER_OMEGA = 24;
+const FINGER_ZETA = 0.9;
+/** Fingers trail the wrist, cascading index → pinky. */
+const THUMB_DELAY_MS = 22;
+const FINGER_BASE_DELAY_MS = 30;
+const FINGER_STAGGER_MS = 20;
+/** Finger target history (ring buffer) used for the stagger. */
+const HISTORY = 48;
 
 /** Body-space (IK space) → stage space: wide and readable, vertically compressed. */
-const STAGE = { sx: 1.45, sy: 0.38, sz: 0.5, y0: -0.2, yRef: -0.2, zRef: 0.3 };
+const STAGE = { sx: 1.25, sy: 0.3, sz: 0.5, y0: -0.19, yRef: -0.2, zRef: 0.3 };
 
 function ikToStage(p: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
   return out.set(p.x * STAGE.sx, STAGE.y0 + (p.y - STAGE.yRef) * STAGE.sy, (p.z - STAGE.zRef) * STAGE.sz);
@@ -644,21 +752,57 @@ interface HandRig {
   side: 1 | -1;
 }
 
+/** Per-hand personality so the two hands never mirror each other exactly. */
+interface HandCharacter {
+  ampScale: number;
+  omegaScale: number;
+  /** Body-frame offset. */
+  offset: THREE.Vector3;
+  rollBias: number;
+  phase: number;
+  extraDelayMs: number;
+  /** Multiplies straight-finger extension (non-dominant hand stays a touch relaxed). */
+  relax: number;
+}
+
+const DOMINANT: HandCharacter = { ampScale: 1, omegaScale: 1, offset: new THREE.Vector3(), rollBias: 0, phase: 0, extraDelayMs: 0, relax: 1 };
+const NON_DOMINANT: HandCharacter = {
+  ampScale: 0.93,
+  omegaScale: 0.88,
+  offset: new THREE.Vector3(0, -0.012, -0.01),
+  rollBias: 0.12,
+  phase: 1.7,
+  extraDelayMs: 10,
+  relax: 0.95,
+};
+
 interface ArmRig {
   side: 1 | -1;
+  character: HandCharacter;
   shoulderBase: THREE.Vector3;
   shoulder: THREE.Vector3;
   pole: THREE.Vector3;
   hand: HandRig;
-  /** Pose snapshot when the current segment began. */
-  from: ResolvedPose;
-  /** Live target for the current segment. */
+  /** Live target for the current segment (body frame). */
   target: ResolvedPose;
-  /** What's displayed (eased from → target). */
-  shown: ResolvedPose;
-  /** Lightly smoothed wrist target in IK space. */
-  wristIk: THREE.Vector3;
-  prevWrist: THREE.Vector3;
+  /** Spring state: wrist position / velocity (IK space). */
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  roll: number;
+  rollVel: number;
+  /** Displayed finger extension + velocity (thumb, index … pinky). */
+  ext: number[];
+  extVel: number[];
+  histT: Float64Array;
+  histExt: Float32Array;
+  histHead: number;
+}
+
+interface HandLayout {
+  scale: number;
+  spread: number;
+  offsetY: number;
+  visible: boolean;
 }
 
 const UPPER_LEN = 0.28;
@@ -746,28 +890,90 @@ const tmpDir = new THREE.Vector3();
 const tmpBend = new THREE.Vector3();
 const tmpElbow = new THREE.Vector3();
 const tmpWrist = new THREE.Vector3();
-const tmpIk = new THREE.Vector3();
+const tmpGoal = new THREE.Vector3();
+const tmpAccel = new THREE.Vector3();
 const tmpAmp = new THREE.Vector3();
 const tmpStage = new THREE.Vector3();
 const tmpQ = new THREE.Quaternion();
 const rollQ = new THREE.Quaternion();
 
-/** Invisible two-bone IK gives a natural wrist angle; the hand floats at the stage-mapped wrist. */
-function solveArm(arm: ArmRig, dt: number, amplitude: number, idleY: number) {
-  tmpAmp.copy(arm.shown.pos).sub(SIGN_CENTER).multiplyScalar(amplitude).add(SIGN_CENTER);
-  bodyToIk(tmpAmp, tmpIk);
-  arm.wristIk.lerp(tmpIk, damp(30, dt));
+/** Semi-implicit Euler step of a damped spring toward `goal`. */
+function springVec(pos: THREE.Vector3, vel: THREE.Vector3, goal: THREE.Vector3, omega: number, zeta: number, h: number) {
+  tmpAccel.subVectors(goal, pos).multiplyScalar(omega * omega).addScaledVector(vel, -2 * zeta * omega);
+  vel.addScaledVector(tmpAccel, h);
+  pos.addScaledVector(vel, h);
+}
 
-  const raise = clamp((arm.wristIk.y - 0.35) * 0.12, 0, 0.025);
+function pushHistory(arm: ArmRig, now: number, ext: number[]) {
+  arm.histHead = (arm.histHead + 1) % HISTORY;
+  arm.histT[arm.histHead] = now;
+  for (let f = 0; f < 5; f++) arm.histExt[arm.histHead * 5 + f] = ext[f];
+}
+
+/** Finger target as it was `time` ms ago-ish (newest sample at or before `time`). */
+function sampleHistory(arm: ArmRig, time: number, finger: number): number {
+  let idx = arm.histHead;
+  for (let k = 0; k < HISTORY; k++) {
+    idx = (arm.histHead - k + HISTORY) % HISTORY;
+    if (arm.histT[idx] <= time) break;
+  }
+  return arm.histExt[idx * 5 + finger];
+}
+
+/**
+ * One frame of hand biomechanics: spring-driven wrist + roll, staggered finger
+ * springs, idle micro-motion, invisible IK for a natural wrist angle, placement.
+ */
+function stepArm(arm: ArmRig, now: number, dt: number, speedK: number, style: EditionStyle, layout: HandLayout, tSec: number) {
+  const c = arm.character;
+  const pace = Math.pow(speedK, 0.6);
+
+  // Goal: amplitude + asymmetry + breathing drift + slow wander.
+  tmpAmp.copy(arm.target.pos).sub(SIGN_CENTER).multiplyScalar(style.amplitude * c.ampScale).add(SIGN_CENTER).add(c.offset);
+  const breath = Math.sin((tSec * Math.PI * 2) / 4.2 + c.phase * 0.3);
+  const wanderA = Math.sin(tSec * 0.73 + c.phase) * 0.6 + Math.sin(tSec * 1.31 + c.phase * 2.1) * 0.4;
+  const wanderB = Math.sin(tSec * 0.57 + c.phase * 1.4);
+  tmpAmp.y += (breath * 0.012 + wanderA * 0.006) * style.idle;
+  tmpAmp.x += wanderB * 0.004 * style.idle;
+  bodyToIk(tmpAmp, tmpGoal);
+
+  // Springs (sub-stepped for stability on slow frames).
+  const omega = WRIST_OMEGA * c.omegaScale * pace;
+  const rollGoal = arm.target.roll + c.rollBias + (breath * 0.03 + wanderB * 0.02) * style.idle;
+  const fOmega = FINGER_OMEGA * pace;
+  pushHistory(arm, now, arm.target.ext);
+  const fingerGoals = [0, 0, 0, 0, 0];
+  for (let f = 0; f < 5; f++) {
+    const delay = (f === 0 ? THUMB_DELAY_MS : FINGER_BASE_DELAY_MS + (f - 1) * FINGER_STAGGER_MS) + c.extraDelayMs;
+    const g = sampleHistory(arm, now - delay / speedK, f);
+    fingerGoals[f] = g > 0.6 ? g * c.relax : g;
+  }
+
+  const steps = Math.max(1, Math.ceil(dt / (1 / 120)));
+  const h = dt / steps;
+  for (let s = 0; s < steps; s++) {
+    springVec(arm.pos, arm.vel, tmpGoal, omega, WRIST_ZETA, h);
+    const ra = omega * omega * (rollGoal - arm.roll) - 2 * ROLL_ZETA * omega * arm.rollVel;
+    arm.rollVel += ra * h;
+    arm.roll += arm.rollVel * h;
+    for (let f = 0; f < 5; f++) {
+      const a = fOmega * fOmega * (fingerGoals[f] - arm.ext[f]) - 2 * FINGER_ZETA * fOmega * arm.extVel[f];
+      arm.extVel[f] += a * h;
+      arm.ext[f] += arm.extVel[f] * h;
+    }
+  }
+  // Pronation follows vertical motion a little (forearm rotates as the hand lifts / drops).
+  const roll = arm.roll - clamp(arm.vel.y * 0.35, -0.3, 0.3);
+
+  // Invisible two-bone IK → natural wrist angle.
+  const raise = clamp((arm.pos.y - 0.35) * 0.12, 0, 0.025);
   arm.shoulder.copy(arm.shoulderBase);
   arm.shoulder.y += raise;
-
   const { shoulder, pole } = arm;
-  tmpDir.subVectors(arm.wristIk, shoulder);
+  tmpDir.subVectors(arm.pos, shoulder);
   const d = clamp(tmpDir.length(), 0.06, UPPER_LEN + FORE_LEN - 0.002);
   tmpDir.normalize();
   tmpWrist.copy(shoulder).addScaledVector(tmpDir, d);
-
   const cosA = clamp((UPPER_LEN ** 2 + d * d - FORE_LEN ** 2) / (2 * UPPER_LEN * d), -1, 1);
   const sinA = Math.sqrt(1 - cosA * cosA);
   tmpBend.copy(pole).addScaledVector(tmpDir, -pole.dot(tmpDir));
@@ -775,30 +981,35 @@ function solveArm(arm: ArmRig, dt: number, amplitude: number, idleY: number) {
   tmpBend.normalize();
   tmpElbow.copy(shoulder).addScaledVector(tmpDir, UPPER_LEN * cosA).addScaledVector(tmpBend, UPPER_LEN * sinA);
 
+  // Placement on the stage, with the current view-mode layout.
   const hand = arm.hand;
   ikToStage(tmpWrist, tmpStage);
-  tmpStage.y += idleY;
+  tmpStage.x *= layout.spread;
+  tmpStage.y += layout.offsetY;
   hand.group.position.copy(tmpStage);
+  hand.group.scale.setScalar(layout.scale);
+  hand.group.visible = layout.visible;
 
-  // Orientation: along the virtual forearm, then palm roll; slerped for smoothness.
   tmpDir.subVectors(tmpWrist, tmpElbow).normalize();
+  tmpDir.z *= WRIST_DEPTH_FLATTEN;
+  if (tmpDir.y < WRIST_MIN_UP) tmpDir.y = lerp(tmpDir.y, WRIST_MIN_UP, 0.7);
+  tmpDir.normalize();
   tmpQ.setFromUnitVectors(UP, tmpDir);
-  rollQ.setFromAxisAngle(UP, arm.shown.roll * hand.side);
+  rollQ.setFromAxisAngle(UP, roll * hand.side);
   tmpQ.multiply(rollQ);
-  hand.group.quaternion.slerp(tmpQ, damp(24, dt));
+  hand.group.quaternion.slerp(tmpQ, damp(30, dt));
 
-  // Fingers: three-joint curl plus a gentle splay when extended; thumb opposition.
-  const ext = arm.shown.ext;
+  // Fingers: three-joint curl (distal joints lag slightly more) + splay; thumb opposition.
   for (let i = 0; i < 4; i++) {
-    const e = ext[i + 1];
+    const e = clamp(arm.ext[i + 1], -0.05, 1.05);
     const curl = 1 - e;
     const [knuckle, middle, tip] = hand.fingers[i];
     knuckle.rotation.x = curl * 0.95;
     knuckle.rotation.z = -hand.side * (1.5 - i) * 0.06 * e;
-    middle.rotation.x = curl * 1.15;
-    tip.rotation.x = curl * 0.8;
+    middle.rotation.x = curl * 1.15 + arm.extVel[i + 1] * -0.012;
+    tip.rotation.x = curl * 0.8 + arm.extVel[i + 1] * -0.018;
   }
-  const te = ext[0];
+  const te = clamp(arm.ext[0], -0.05, 1.05);
   const [t0, t1, t2] = hand.thumb;
   t0.rotation.set((1 - te) * 0.55, (1 - te) * 0.35 * hand.side, -hand.side * (0.9 * te - 0.2 * (1 - te)));
   t1.rotation.x = (1 - te) * 0.65;
@@ -810,7 +1021,7 @@ function solveArm(arm: ArmRig, dt: number, amplitude: number, idleY: number) {
 /* ------------------------------------------------------------------ */
 
 /** Stage box that must stay visible; tight so the hands fill ~55–65% of the width. */
-const FRAME = { minX: -0.5, maxX: 0.5, minY: -0.31, maxY: 0.39, planeZ: 0.04 };
+const FRAME = { minX: -0.5, maxX: 0.5, minY: -0.32, maxY: 0.42, planeZ: 0.04 };
 
 function frameCamera(camera: THREE.PerspectiveCamera, aspect: number) {
   const tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -819,7 +1030,8 @@ function frameCamera(camera: THREE.PerspectiveCamera, aspect: number) {
   const dist = Math.max(h / 2 / tanHalf, w / 2 / (tanHalf * aspect)) * 1.02;
   const cy = (FRAME.minY + FRAME.maxY) / 2;
   camera.aspect = aspect;
-  camera.position.set(0, cy + 0.02, FRAME.planeZ + dist);
+  // Slightly raised eye line → natural, gently downward three-quarter view of the hands.
+  camera.position.set(0, cy + 0.09, FRAME.planeZ + dist);
   camera.lookAt(0, cy, FRAME.planeZ);
   camera.updateProjectionMatrix();
 }
@@ -854,6 +1066,7 @@ export default function AslAvatarCanvas({
   const [webglError, setWebglError] = useState(false);
   const [speedChoice, setSpeedChoice] = useState(1);
   const [replayNonce, setReplayNonce] = useState(0);
+  const [viewMode, setViewMode] = useState<ViewMode>('both');
 
   const resolvedEdition: AppMode = edition ?? (theme === 'kids' ? 'education' : 'corporate');
   const tokensKey = glossTokens.join(' ');
@@ -864,8 +1077,8 @@ export default function AslAvatarCanvas({
   const activeRef = useRef(-1);
 
   const effectiveSpeed = clamp(speed * speedChoice, MIN_SPEED, MAX_SPEED);
-  const propsRef = useRef({ facialCue, emotionTag, speed: effectiveSpeed, loop, onTokenChange, onSequenceEnd });
-  propsRef.current = { facialCue, emotionTag, speed: effectiveSpeed, loop, onTokenChange, onSequenceEnd };
+  const propsRef = useRef({ facialCue, emotionTag, speed: effectiveSpeed, loop, viewMode, onTokenChange, onSequenceEnd });
+  propsRef.current = { facialCue, emotionTag, speed: effectiveSpeed, loop, viewMode, onTokenChange, onSequenceEnd };
 
   // Restart playback when tokens change or a replay is requested.
   useEffect(() => {
@@ -905,29 +1118,44 @@ export default function AslAvatarCanvas({
     scene.background = backdrop;
     const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 10);
 
+    // Faint ice-blue world-map silhouette, centred behind the hands and lips.
+    const mapTexture = worldMapTexture();
+    const mapMat = new THREE.MeshBasicMaterial({
+      color: '#E0F2FE',
+      alphaMap: mapTexture,
+      transparent: true,
+      opacity: 0.08,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const worldMap = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), mapMat);
+    worldMap.position.set(0, 0.06, -0.3);
+    worldMap.renderOrder = -1;
+    scene.add(worldMap);
+
     /* ---------- materials ---------- */
+    // Matte-satin skin; warm sheen at grazing angles reads as soft subsurface glow.
     const skinMat = new THREE.MeshPhysicalMaterial({
       color: style.skin,
-      roughness: 0.55,
-      metalness: 0,
-      sheen: 0.3,
-      sheenRoughness: 0.5,
+      roughness: 0.65,
+      metalness: 0.02,
+      sheen: 0.45,
+      sheenRoughness: 0.55,
       sheenColor: new THREE.Color(style.skinSheen),
-      clearcoat: 0.05,
-      clearcoatRoughness: 0.6,
     });
     // Dominant hand gets its own copy so its highlight can animate.
     const dominantSkinMat = skinMat.clone();
     dominantSkinMat.emissive = new THREE.Color('#000000');
-    const nailMat = new THREE.MeshPhysicalMaterial({ color: style.nail, roughness: 0.32, clearcoat: 0.35, clearcoatRoughness: 0.3 });
+    const nailMat = new THREE.MeshPhysicalMaterial({ color: style.nail, roughness: 0.42, clearcoat: 0.15, clearcoatRoughness: 0.4 });
     const lipMat = new THREE.MeshPhysicalMaterial({
       color: style.lips,
-      roughness: 0.4,
-      sheen: 0.4,
-      sheenRoughness: 0.45,
+      roughness: 0.55,
+      metalness: 0,
+      sheen: 0.25,
+      sheenRoughness: 0.6,
       sheenColor: new THREE.Color(style.lipsSheen),
-      clearcoat: 0.22,
-      clearcoatRoughness: 0.35,
+      clearcoat: 0.04,
+      clearcoatRoughness: 0.6,
       side: THREE.DoubleSide,
     });
     const interiorMat = new THREE.MeshStandardMaterial({ color: style.mouthInterior, roughness: 0.9 });
@@ -944,20 +1172,20 @@ export default function AslAvatarCanvas({
     const materials: THREE.Material[] = [skinMat, dominantSkinMat, nailMat, lipMat, interiorMat, teethMat, cuffMat, pipingMat];
 
     /* ---------- three-point studio lighting ---------- */
-    scene.add(new THREE.HemisphereLight(style.hemiSky, style.hemiGround, 0.55));
-    const key = new THREE.DirectionalLight(style.key, 2.6); // soft warm key
-    key.position.set(1.2, 1.6, 2.4);
-    const rimA = new THREE.DirectionalLight(style.rimA, 3.4); // crisp rim, carves finger silhouettes
-    rimA.position.set(-1.6, 1.1, -1.6);
-    const rimB = new THREE.DirectionalLight(style.rimB, 2.2);
-    rimB.position.set(1.7, 0.6, -1.5);
-    const bounce = new THREE.DirectionalLight(style.bounce, 0.45); // gentle coloured bounce from below
+    scene.add(new THREE.HemisphereLight(style.hemiSky, style.hemiGround, 0.6)); // soft ambient fill
+    const key = new THREE.DirectionalLight(style.key, 2.4); // subtle warm key, high front-right
+    key.position.set(1.3, 1.8, 2.3);
+    const rimA = new THREE.DirectionalLight(style.rimA, 2.6); // cool rim, carves finger silhouettes
+    rimA.position.set(-1.6, 1.2, -1.6);
+    const rimB = new THREE.DirectionalLight(style.rimB, 1.5); // warm back-kicker: subsurface-like edge glow on skin
+    rimB.position.set(1.7, 0.4, -1.5);
+    const bounce = new THREE.DirectionalLight(style.bounce, 0.35); // gentle tinted bounce from below
     bounce.position.set(-0.6, -1.4, 1.2);
-    const fill = new THREE.DirectionalLight('#ffffff', 0.35); // frontal fill keeps skin smooth
-    fill.position.set(-1.2, 0.3, 2);
+    const fill = new THREE.DirectionalLight('#fff4ea', 0.45); // soft frontal fill keeps skin smooth
+    fill.position.set(-1.3, 0.4, 2);
     scene.add(key, rimA, rimB, bounce, fill);
 
-    /* ---------- floating lips (upper centre) ---------- */
+    /* ---------- floating lips ---------- */
     const mouth = new THREE.Group();
     mouth.position.copy(LIPS_POS);
     mouth.scale.setScalar(LIP_SCALE);
@@ -982,22 +1210,31 @@ export default function AslAvatarCanvas({
     /* ---------- floating hands ---------- */
     const makeArm = (side: 1 | -1): ArmRig => {
       // side +1 = signer's right / dominant (stage −x)
+      const character = side === 1 ? DOMINANT : NON_DOMINANT;
       const shoulderBase = new THREE.Vector3(-style.shoulderX * side, 0.25, 0);
       const hand = buildHand(side === 1 ? dominantSkinMat : skinMat, nailMat, cuffMat, pipingMat, side);
       scene.add(hand.group);
       const rest = resolveInto(side === 1 ? REST_RIGHT : REST_LEFT, makeResolved());
-      const wristIk = bodyToIk(rest.pos, new THREE.Vector3());
+      const histExt = new Float32Array(HISTORY * 5);
+      for (let k = 0; k < HISTORY; k++) for (let f = 0; f < 5; f++) histExt[k * 5 + f] = rest.ext[f];
+      const histT = new Float64Array(HISTORY).fill(-1e9);
       return {
         side,
+        character,
         shoulderBase,
         shoulder: shoulderBase.clone(),
         pole: new THREE.Vector3(-0.6 * side, -1, -0.35).normalize(),
         hand,
-        from: copyInto(rest, makeResolved()),
-        target: copyInto(rest, makeResolved()),
-        shown: copyInto(rest, makeResolved()),
-        wristIk,
-        prevWrist: wristIk.clone(),
+        target: rest,
+        pos: bodyToIk(rest.pos, new THREE.Vector3()),
+        vel: new THREE.Vector3(),
+        roll: rest.roll,
+        rollVel: 0,
+        ext: [...rest.ext],
+        extVel: [0, 0, 0, 0, 0],
+        histT,
+        histExt,
+        histHead: 0,
       };
     };
     const rightArm = makeArm(1);
@@ -1018,15 +1255,22 @@ export default function AslAvatarCanvas({
     /* ---------- animation state ---------- */
     let raf = 0;
     let last = performance.now();
-    let segKey = '';
-    let segStart = 0;
-    let segDur = 1;
     let activity = 0;
     let spellAmount = 0;
+    // View-mode blends (0..1).
+    let handsVis = propsRef.current.viewMode === 'lips' ? 0 : 1;
+    let lipsVis = propsRef.current.viewMode === 'hands' ? 0 : 1;
+    let focusHands = propsRef.current.viewMode === 'hands' ? 1 : 0;
+    let focusLips = propsRef.current.viewMode === 'lips' ? 1 : 0;
+    // Lip muscle springs.
     const lip: Viseme = { ...VIS_REST };
+    const lipVel: Viseme = vis(0, 0, 0, 0, 0);
     const lipTarget: Viseme = { ...VIS_REST };
     const glowWarm = new THREE.Color('#ffb46b');
     const glowAmber = new THREE.Color('#f59e0b');
+    const layout: HandLayout = { scale: HAND_SCALE, spread: 1, offsetY: 0, visible: true };
+    const handBox = new THREE.Box3();
+    const lipBox = new THREE.Box3();
 
     const setRest = (arm: ArmRig) => resolveInto(arm.side === 1 ? REST_RIGHT : REST_LEFT, arm.target);
 
@@ -1045,7 +1289,6 @@ export default function AslAvatarCanvas({
       const cycleLen = seq.total + LOOP_PAUSE_MS;
       const looping = p.loop && seq.total > 0;
       const t = looping && playhead >= 0 ? playhead % cycleLen : playhead;
-      const cycle = looping && playhead >= 0 ? Math.floor(playhead / cycleLen) : 0;
 
       let kind: SegmentKind = 'rest';
       let idx = -1;
@@ -1070,7 +1313,7 @@ export default function AslAvatarCanvas({
       const item = idx >= 0 ? items[idx] : null;
       const u = item ? clamp((t - item.start) / item.duration, 0, 1) : 0;
 
-      // Live targets for this segment.
+      // Targets (the springs supply the human timing between them).
       if (kind === 'sign' && item) {
         sampleItem(item, u, rightArm.target, leftArm.target);
       } else if (kind === 'lead') {
@@ -1081,17 +1324,6 @@ export default function AslAvatarCanvas({
         setRest(rightArm);
         setRest(leftArm);
       }
-
-      // New segment → snapshot what's on screen and ease from there.
-      const segmentKey = `${kind}:${idx}:${cycle}`;
-      if (segmentKey !== segKey) {
-        segKey = segmentKey;
-        segStart = playhead;
-        segDur = kind === 'sign' ? SIGN_SETTLE_MS : kind === 'gap' ? GAP_MS : kind === 'lead' ? LEAD_IN_MS : REST_BLEND_MS;
-        for (const arm of arms) copyInto(arm.shown, arm.from);
-      }
-      const segE = easeInOutCubic(clamp((playhead - segStart) / segDur, 0, 1));
-      for (const arm of arms) mixInto(arm.from, arm.target, segE, arm.shown);
 
       // Report token changes (index stays on a sign through its trailing gap).
       if (idx !== activeRef.current) {
@@ -1105,17 +1337,25 @@ export default function AslAvatarCanvas({
         p.onSequenceEnd?.();
       }
 
+      /* ---- view-mode blends ---- */
+      const mk = damp(7, dt);
+      handsVis += ((p.viewMode === 'lips' ? 0 : 1) - handsVis) * mk;
+      lipsVis += ((p.viewMode === 'hands' ? 0 : 1) - lipsVis) * mk;
+      focusHands += ((p.viewMode === 'hands' ? 1 : 0) - focusHands) * mk;
+      focusLips += ((p.viewMode === 'lips' ? 1 : 0) - focusLips) * mk;
+      const hv = smootherstep(clamp(handsVis, 0, 1));
+      const lv = smootherstep(clamp(lipsVis, 0, 1));
+
       /* ---- hands ---- */
       const tSec = now / 1000;
-      for (const arm of arms) {
-        const idleY = Math.sin(tSec * 1.6 + arm.side) * 0.006 * style.idle;
-        solveArm(arm, dt, style.amplitude, idleY);
-      }
+      layout.scale = HAND_SCALE * (1 + HANDS_FOCUS_SCALE * focusHands) * (0.35 + 0.65 * hv);
+      layout.spread = 1 + 0.04 * focusHands;
+      layout.offsetY = HANDS_FOCUS_LIFT * focusHands - (1 - hv) * 0.3;
+      layout.visible = hv > 0.02;
+      for (const arm of arms) stepArm(arm, now, dt, p.speed, style, layout, tSec);
 
       // Dominant-hand highlight: warm while signing, amber while fingerspelling.
-      const wristSpeed = rightArm.wristIk.distanceTo(rightArm.prevWrist) / Math.max(dt, 1e-3);
-      rightArm.prevWrist.copy(rightArm.wristIk);
-      leftArm.prevWrist.copy(leftArm.wristIk);
+      const wristSpeed = rightArm.vel.length();
       const activityTarget = (kind === 'sign' ? 0.55 : 0) + clamp(wristSpeed * 0.9, 0, 0.45);
       activity += (activityTarget - activity) * damp(8, dt);
       spellAmount += ((item?.fingerspelled && kind === 'sign' ? 1 : 0) - spellAmount) * damp(8, dt);
@@ -1126,34 +1366,89 @@ export default function AslAvatarCanvas({
       dominantSkinMat.emissive.copy(dominantSkinMat.sheenColor);
       dominantSkinMat.emissiveIntensity = 0.05 * Math.max(activity, spellAmount * 1.4);
 
-      /* ---- lips: mouth the word, paced across the sign ---- */
+      /* ---- lips: co-articulated visemes through muscle springs ---- */
       const cue = item?.facialCue ?? p.facialCue;
       if (kind === 'sign' && item) {
-        sampleViseme(item.visemes, u, lipTarget);
+        sampleVisemeCoart(item.visemes, u, lipTarget);
         if (AFFIRMATIONS.has(item.token)) lipTarget.wide = Math.min(1.2, lipTarget.wide + 0.3);
       } else if (cue === 'eyebrows_up' || p.emotionTag === 'QUESTION') {
         mixViseme(VIS_REST, VIS_O, 0.18, lipTarget); // slightly parted, expectant
       } else if (p.emotionTag === 'URGENT') {
-        lipTarget.open = 0;
-        lipTarget.round = 0.1;
-        lipTarget.wide = -0.15; // pressed
+        Object.assign(lipTarget, vis(0, 0.1, -0.15, 0.5, 0)); // pressed
       } else {
-        mixViseme(VIS_REST, VIS_REST, 0, lipTarget);
+        Object.assign(lipTarget, VIS_REST);
       }
-      mixViseme(lip, lipTarget, damp(16, dt), lip);
+      const lOmega = (26 + 6 * focusLips) * Math.pow(p.speed, 0.5);
+      const lSteps = Math.max(1, Math.ceil(dt / (1 / 120)));
+      const lh = dt / lSteps;
+      for (let s = 0; s < lSteps; s++) {
+        for (const k of VIS_KEYS) {
+          const a = lOmega * lOmega * (lipTarget[k] - lip[k]) - 2 * 0.82 * lOmega * lipVel[k];
+          lipVel[k] += a * lh;
+          lip[k] += lipVel[k] * lh;
+        }
+      }
 
-      const width = 1 + lip.wide * 0.14 - lip.round * 0.3;
-      lipsRig.scale.set(width, 1, 1 + lip.round * 0.45);
-      lipsRig.position.z = lip.round * 0.006;
-      const open = clamp(lip.open, 0, 1);
+      const enhance = 1 + 0.25 * focusLips; // stronger articulation in Read Lips
+      const open = clamp(lip.open * enhance, 0, 1);
+      const round = lip.round * enhance;
+      const width = 1 + lip.wide * 0.14 * enhance - round * 0.3 + lip.tension * 0.04;
+      lipsRig.scale.set(width, 1 - lip.tension * 0.1, 1 + round * 0.45);
+      lipsRig.position.z = round * 0.006 - lip.tuck * 0.002;
       upperInfluences[0] = open;
       lowerInfluences[0] = open;
-      lowerLip.rotation.x = -lip.round * 0.18;
-      lowerLip.position.y = -lip.round * 0.003;
-      const gap = 0.0195 * open + lip.round * 0.003;
-      interior.scale.set(0.026, Math.max(0.0004, gap * 0.55 + lip.round * 0.004), 1);
+      upperLip.position.y = -lip.tension * 0.0006;
+      lowerLip.rotation.x = -round * 0.18 + lip.tuck * 0.35;
+      lowerLip.position.y = -round * 0.003 + lip.tuck * 0.004 + lip.tension * 0.001;
+      const gap = 0.0195 * open + round * 0.003;
+      interior.scale.set(0.026 * (1 - round * 0.25), Math.max(0.0004, gap * 0.55 + round * 0.004), 1);
       interior.position.y = (0.0035 * open - 0.016 * open) / 2 - 0.001;
-      mouth.position.y = LIPS_POS.y + Math.sin(tSec * 1.2) * 0.003 * style.idle; // gentle float
+
+      // Lip placement per view mode + gentle float.
+      const lipScale = lerp(LIP_SCALE, LIP_SCALE_FOCUS, focusLips) * (0.3 + 0.7 * lv);
+      mouth.scale.setScalar(lipScale);
+      mouth.position.set(
+        0,
+        lerp(LIPS_POS.y, LIPS_FOCUS_Y, focusLips) + (1 - lv) * 0.12 + Math.sin(tSec * 1.2) * 0.003 * style.idle,
+        LIPS_POS.z,
+      );
+      mouth.visible = lv > 0.02;
+
+      /* ---- hard spatial locks (measured on each hand's real 3D bounds) ---- */
+      if (layout.visible) {
+        // Vertical ceiling: the frame top always; in Sign + Lips the hands' zone ceiling
+        // (blended by how visible both are, so mode switches stay smooth).
+        const bothW = Math.min(hv, lv);
+        let ceiling = lerp(FRAME_TOP_Y, HANDS_CEILING_Y, bothW);
+        let lipBottom = Infinity;
+        if (mouth.visible) {
+          mouth.updateMatrixWorld(true);
+          lipBox.setFromObject(mouth);
+          // Leave room for a fully open mouth (the open morph isn't in the bounds).
+          lipBottom = lipBox.min.y - 0.016 * mouth.scale.y - LIP_CLEARANCE;
+          ceiling = Math.min(ceiling, lipBottom);
+        }
+
+        for (const arm of arms) {
+          const group = arm.hand.group;
+          group.updateMatrixWorld(true);
+          handBox.setFromObject(group);
+
+          // Horizontal lock: the dominant hand lives left of centre (stage −x), the
+          // non-dominant hand right of it; neither inner edge may cross the buffer.
+          let dx = 0;
+          if (arm.side === 1 && handBox.max.x > -CENTER_BUFFER) dx = -CENTER_BUFFER - handBox.max.x;
+          if (arm.side === -1 && handBox.min.x < CENTER_BUFFER) dx = CENTER_BUFFER - handBox.min.x;
+
+          // Vertical lock: the top of the hand never rises above the ceiling.
+          const dy = handBox.max.y > ceiling ? ceiling - handBox.max.y : 0;
+
+          if (dx !== 0 || dy !== 0) {
+            group.position.x += dx;
+            group.position.y += dy;
+          }
+        }
+      }
 
       renderer.render(scene, camera);
       raf = requestAnimationFrame(frame);
@@ -1168,6 +1463,8 @@ export default function AslAvatarCanvas({
       });
       materials.forEach((m) => m.dispose());
       backdrop.dispose();
+      mapTexture.dispose();
+      mapMat.dispose();
       renderer.dispose();
       renderer.domElement.remove();
       activeRef.current = -1;
@@ -1178,10 +1475,11 @@ export default function AslAvatarCanvas({
   const items = sequence.items;
   const activeItem = activeIndex >= 0 ? items[activeIndex] : undefined;
   const completedCount = finished ? items.length : Math.max(0, activeIndex);
-  const chrome = CHROME[resolvedEdition];
-  const accent = ACCENT[resolvedEdition];
+  const chrome = CHROME;
+  const accent = ACCENT;
   const stageTitle = title ?? (items.length > 0 ? items.map((it) => it.word).join(' ') : 'Waiting for a phrase');
   const sliderPct = ((speedChoice - SLIDER_MIN) / (SLIDER_MAX - SLIDER_MIN)) * 100;
+  const readLips = viewMode === 'lips';
 
   // Keep the active step visible in the rail.
   useEffect(() => {
@@ -1204,16 +1502,14 @@ export default function AslAvatarCanvas({
 
   return (
     <div
-      className={`grid grid-cols-[60px_minmax(0,1fr)] overflow-hidden font-sans text-white ${chrome.root} ${
+      className={`isolate z-10 grid grid-cols-[4rem_minmax(0,1fr)] overflow-hidden font-sans text-white ${chrome.root} ${
         className || 'relative h-full min-h-[18rem] w-full'
       }`}
     >
-      {/* Left checklist rail */}
-      <aside aria-label="Sign progress" className={`flex min-h-0 flex-col border-r ${chrome.border} ${chrome.rail}`}>
-        <p className="pb-1.5 pt-3 text-center font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-white/55">
-          Signs
-        </p>
-        <ol ref={railRef} className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-2 pb-2 [scrollbar-width:none]">
+      {/* Left checklist rail: label pinned top, checklist, progress pinned bottom */}
+      <aside aria-label="Sign progress" className={`flex min-h-0 w-16 flex-col ${chrome.rail}`}>
+        <p className="shrink-0 pb-2 pt-3 text-center text-[10px] font-semibold uppercase tracking-widest text-white/50">Signs</p>
+        <ol ref={railRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto px-2 pb-2 [scrollbar-width:none]">
           {items.map((it, i) => {
             const done = i < completedCount;
             const current = i === activeIndex && !finished;
@@ -1226,12 +1522,12 @@ export default function AslAvatarCanvas({
               >
                 <span
                   aria-hidden
-                  className={`grid h-5 w-5 place-items-center rounded-[3px] transition-colors ${
+                  className={`grid h-5 w-5 place-items-center rounded-[5px] transition-all duration-300 ${
                     done
                       ? 'border border-[#10B981] bg-[#10B981] text-white'
                       : current
                         ? chrome.activeBox
-                        : 'border border-white/35 bg-transparent'
+                        : 'border border-white/25 bg-white/[0.03]'
                   }`}
                 >
                   {done && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
@@ -1245,53 +1541,93 @@ export default function AslAvatarCanvas({
             );
           })}
         </ol>
-        <p className="border-t border-white/10 py-1.5 text-center font-mono text-[10px] tabular-nums text-white/60">
+        <p className="shrink-0 border-t border-white/[0.06] py-2 text-center font-mono text-[11px] font-semibold tabular-nums text-white/60">
           {completedCount}/{items.length}
         </p>
       </aside>
 
       <div className="flex min-h-0 min-w-0 flex-col">
-        {/* Top bar */}
-        <header className={`flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 ${chrome.border} ${chrome.bar}`}>
-          <h2 title={stageTitle} className={`truncate text-sm font-semibold leading-tight text-white ${title ? '' : 'capitalize'}`}>
+        {/* Header: title (truncates) on the left · view switcher + edition pill on the right */}
+        <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 pb-2 pt-2.5">
+          <h2
+            title={stageTitle}
+            className={`min-w-0 flex-1 basis-24 truncate text-sm font-semibold leading-tight tracking-tight text-white ${title ? '' : 'capitalize'}`}
+          >
             {stageTitle}
           </h2>
-          <span className={`shrink-0 rounded-[4px] px-2 py-0.5 font-mono text-[11px] font-extrabold tracking-[0.12em] ${chrome.badge}`}>
-            {EDITION_STYLES[resolvedEdition].badge}
-          </span>
+          <div className="flex shrink-0 items-center gap-3">
+            <div
+              role="radiogroup"
+              aria-label="Translation view"
+              className="flex rounded-lg border border-white/10 bg-white/[0.06] p-0.5 backdrop-blur-md"
+            >
+              {VIEW_MODES.map((m) => {
+                const selected = m.value === viewMode;
+                return (
+                  <button
+                    key={m.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setViewMode(m.value)}
+                    className={`whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/70 ${
+                      selected ? chrome.segmentActive : 'text-white/65 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                );
+              })}
+            </div>
+            <span className={`shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-extrabold tracking-[0.14em] ${BADGE[resolvedEdition]}`}>
+              {EDITION_STYLES[resolvedEdition].badge}
+            </span>
+          </div>
         </header>
 
         {/* 3D stage */}
-        <div className="relative min-h-0 flex-1">
-          <div ref={stageRef} role="img" aria-label="3D signing hands and lips" className="absolute inset-0" />
+        <div className="relative mx-2 min-h-0 flex-1 overflow-hidden rounded-xl">
+          <div
+            ref={stageRef}
+            role="img"
+            aria-label={
+              viewMode === 'both' ? '3D signing hands and lips' : viewMode === 'hands' ? '3D signing hands' : '3D lips close-up for lip reading'
+            }
+            className="absolute inset-0"
+          />
           {webglError && (
             <p className="absolute inset-0 grid place-items-center px-6 text-center text-xs font-medium text-white/70">
-              The 3D stage needs WebGL. Captions and fingerspelling still work.
+              The 3D stage needs WebGL. Subtitles and fingerspelling still work.
             </p>
           )}
         </div>
 
-        {/* Live caption bar */}
+        {/* Live subtitle bar (all view modes) */}
         {showLabel && (
-          <div className={`flex min-w-0 shrink-0 items-center justify-center gap-2 border-t px-3 py-1.5 ${chrome.border} ${chrome.caption}`}>
-            <p role="status" aria-live="polite" aria-atomic="true" className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+          <div className={`mx-2 mt-2 flex min-w-0 shrink-0 items-center justify-center px-3 ${readLips ? 'py-2.5' : 'py-1.5'} ${SURFACE}`}>
+            <p
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              className={`flex min-w-0 items-center gap-2.5 font-semibold ${readLips ? 'text-lg' : 'text-sm'}`}
+            >
               {activeItem && !finished ? (
                 <>
-                  {prevItem && <span className="hidden truncate text-white/45 sm:inline">{prevItem.word}</span>}
-                  <mark className={`truncate rounded-[4px] px-2 py-0.5 font-bold ${chrome.mark}`}>
+                  {prevItem && <span className="hidden truncate text-white/40 sm:inline">{prevItem.word}</span>}
+                  <mark className={`truncate rounded-full px-3 py-0.5 font-bold transition-shadow ${chrome.mark}`}>
                     {activeItem.fingerspelled ? activeItem.spelling?.split('').join('-') || activeItem.token : activeItem.word}
                   </mark>
                   {activeItem.fingerspelled && (
-                    <span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-amber-300">fingerspell</span>
+                    <span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-amber-300/90">fingerspell</span>
                   )}
-                  {nextItem && <span className="hidden truncate text-white/45 sm:inline">{nextItem.word}</span>}
+                  {nextItem && <span className="hidden truncate text-white/40 sm:inline">{nextItem.word}</span>}
                 </>
               ) : finished ? (
                 <span className="flex items-center gap-1.5 text-white/80">
                   <Check className="h-4 w-4 text-[#10B981]" strokeWidth={3} /> Phrase complete
                 </span>
               ) : (
-                <span className="font-medium text-white/55">{items.length > 0 ? 'Get ready…' : 'Waiting for signs'}</span>
+                <span className="font-medium text-white/50">{items.length > 0 ? 'Get ready…' : 'Waiting for signs'}</span>
               )}
             </p>
           </div>
@@ -1299,8 +1635,8 @@ export default function AslAvatarCanvas({
 
         {/* Bottom control dock */}
         {showControls && (
-          <div className={`m-2 flex shrink-0 items-center gap-2.5 rounded-md border px-2.5 py-1.5 ${chrome.border} ${chrome.dock}`}>
-            <label htmlFor={speedId} className="text-xs font-semibold text-white/85">
+          <div className={`m-2 flex shrink-0 items-center gap-3 px-3 py-2 ${SURFACE}`}>
+            <label htmlFor={speedId} className="text-xs font-semibold text-white/75">
               Speed
             </label>
             <input
@@ -1312,8 +1648,8 @@ export default function AslAvatarCanvas({
               value={speedChoice}
               aria-valuetext={`${speedChoice.toFixed(2)} times normal speed`}
               onChange={(e) => setSpeedChoice(e.currentTarget.valueAsNumber)}
-              style={{ background: `linear-gradient(to right, ${accent} ${sliderPct}%, rgba(255,255,255,0.16) ${sliderPct}%)` }}
-              className={`h-1.5 min-w-0 flex-1 cursor-pointer appearance-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-white/60 [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 ${chrome.thumb}`}
+              style={{ background: `linear-gradient(to right, ${accent} ${sliderPct}%, rgba(255,255,255,0.14) ${sliderPct}%)` }}
+              className={`h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-white/50 [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:shadow-[0_0_0_3px_rgba(255,255,255,0.12)] [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:shadow-[0_0_0_3px_rgba(255,255,255,0.12)] ${chrome.thumb}`}
             />
             <output htmlFor={speedId} className={`w-11 text-right font-mono text-xs font-bold tabular-nums ${chrome.accentText}`}>
               {speedChoice.toFixed(2)}×
@@ -1324,7 +1660,7 @@ export default function AslAvatarCanvas({
               disabled={items.length === 0}
               aria-label="Replay phrase"
               title="Replay phrase"
-              className={`grid h-7 w-7 shrink-0 place-items-center rounded-md border text-white/85 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/60 disabled:cursor-not-allowed disabled:opacity-40 ${chrome.border}`}
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/[0.08] text-white/80 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/60 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <RotateCcw className="h-3.5 w-3.5" strokeWidth={2} />
             </button>

@@ -13,7 +13,7 @@ import type { FacialCue } from '../types/voiceOs';
 
 export type Handshape =
   | 'A' | 'B' | 'C' | 'S' | '1' | '5' | 'F' | 'L' | 'O' | 'V' | 'X' | 'Y'
-  | 'flat-O' | 'bent-B' | 'ILY' | 'H' | 'I' | 'R' | 'T' | 'bent-5' | 'bent-V';
+  | 'flat-O' | 'bent-B' | 'ILY' | 'H' | 'I' | 'R' | 'T' | 'bent-5' | 'bent-V' | 'relaxed';
 
 export type PalmFacing = 'in' | 'out' | 'up' | 'down' | 'side';
 
@@ -61,31 +61,34 @@ export interface AslSignEntry {
 
 /* ------------------------------------------------------------------ */
 /* Handshape → finger extension (thumb, index, middle, ring, pinky)    */
-/* 1 = straight, 0.5 = bent / curved, 0 = folded into the palm.        */
+/* 1 = straight or open, 0 = fully curled or opposed in this rig.     */
 /* ------------------------------------------------------------------ */
 
+// Use slightly different flexion for each finger, even when the whole hand is open or folded.
+// The thumb value also controls how far it rotates toward the opposing fingertips.
 export const HANDSHAPE_FINGERS: Record<Handshape, FingerValues> = {
-  A: [0.6, 0, 0, 0, 0],
-  B: [0.2, 1, 1, 1, 1],
-  C: [0.6, 0.5, 0.5, 0.5, 0.5],
-  S: [0.2, 0, 0, 0, 0],
-  '1': [0.1, 1, 0, 0, 0],
-  '5': [1, 1, 1, 1, 1],
-  F: [0.4, 0.3, 1, 1, 1],
-  L: [1, 1, 0, 0, 0],
-  O: [0.4, 0.4, 0.4, 0.4, 0.4],
-  V: [0.1, 1, 1, 0, 0],
-  X: [0.1, 0.5, 0, 0, 0],
-  Y: [1, 0, 0, 0, 1],
-  'flat-O': [0.5, 0.6, 0.6, 0.6, 0.6],
-  'bent-B': [0.2, 0.6, 0.6, 0.6, 0.6],
-  ILY: [1, 1, 0, 0, 1],
-  H: [0.15, 1, 1, 0, 0],
-  I: [0.2, 0, 0, 0, 1],
-  R: [0.15, 1, 1, 0, 0],
-  T: [0.35, 0, 0, 0, 0],
-  'bent-5': [0.8, 0.65, 0.65, 0.65, 0.65],
-  'bent-V': [0.25, 0.44, 0.48, 0, 0],
+  A: [0.66, 0.08, 0.06, 0.04, 0.02],
+  B: [0.23, 0.98, 0.98, 0.96, 0.93],
+  C: [0.57, 0.55, 0.53, 0.50, 0.47],
+  S: [0.18, 0.05, 0.04, 0.03, 0.02],
+  '1': [0.14, 0.98, 0.10, 0.06, 0.04],
+  '5': [0.94, 0.98, 0.97, 0.95, 0.92],
+  F: [0.28, 0.22, 0.97, 0.94, 0.91],
+  L: [0.95, 0.98, 0.10, 0.06, 0.04],
+  O: [0.29, 0.36, 0.35, 0.33, 0.31],
+  V: [0.16, 0.98, 0.96, 0.07, 0.04],
+  X: [0.14, 0.49, 0.08, 0.05, 0.03],
+  Y: [0.92, 0.10, 0.08, 0.06, 0.94],
+  'flat-O': [0.44, 0.60, 0.58, 0.56, 0.55],
+  'bent-B': [0.24, 0.64, 0.62, 0.59, 0.57],
+  ILY: [0.94, 0.98, 0.12, 0.09, 0.94],
+  H: [0.20, 0.98, 0.96, 0.08, 0.05],
+  I: [0.16, 0.09, 0.07, 0.05, 0.95],
+  R: [0.17, 0.96, 0.94, 0.08, 0.04],
+  T: [0.30, 0.08, 0.06, 0.04, 0.03],
+  'bent-5': [0.73, 0.71, 0.68, 0.64, 0.60],
+  'bent-V': [0.22, 0.22, 0.24, 0.08, 0.05],
+  relaxed: [0.36, 0.65, 0.61, 0.56, 0.53],
 };
 
 /* ------------------------------------------------------------------ */
@@ -112,8 +115,8 @@ const nameBase = h(-0.13, 0.07, 0.28, 'H', 'in', { wristRotationDeg: 75 });
 const morningBase = h(-0.045, 0.04, 0.20, 'B', 'down', { wristRotationDeg: -90 });
 
 const waitSpread: FingerValues = [-28, -9, 0, 9, 18];
-const waitFlexA: FingerValues = [0.8, 0.6, 0.95, 0.6, 0.95];
-const waitFlexB: FingerValues = [0.8, 0.95, 0.6, 0.95, 0.6];
+const waitFlexA: FingerValues = [0.76, 0.65, 0.93, 0.59, 0.89];
+const waitFlexB: FingerValues = [0.76, 0.94, 0.62, 0.90, 0.55];
 const waitRightOpen = h(0.20, 0.11, 0.33, '5', 'up', { fingerSpreadDeg: waitSpread, fingerExtension: waitFlexA });
 const waitRightBent = h(0.20, 0.11, 0.33, 'bent-5', 'up', { fingerSpreadDeg: waitSpread, fingerExtension: waitFlexB });
 const waitLeftOpen = h(-0.17, 0.06, 0.28, '5', 'up', { fingerSpreadDeg: waitSpread, fingerExtension: waitFlexA });
@@ -200,9 +203,9 @@ const SIGNS: AslSignEntry[] = [
     gloss: 'HOW', english: 'how', durationMs: 900, facialCue: 'eyebrows_furrowed',
     howTo: 'Bent hands knuckle-to-knuckle, roll them forward and open.',
     keyframes: [
-      k(0, h(0.13, 0.05, 0.25, 'bent-B', 'down'), h(-0.13, 0.05, 0.25, 'bent-B', 'down')),
-      k(0.50, h(0.125, 0.09, 0.29, 'bent-B', 'out'), h(-0.125, 0.09, 0.29, 'bent-B', 'out')),
-      k(1, h(0.12, 0.12, 0.34, 'bent-B', 'up'), h(-0.12, 0.12, 0.34, 'bent-B', 'up')),
+      k(0, h(0.135, 0.05, 0.25, 'bent-B', 'down'), h(-0.135, 0.05, 0.25, 'bent-B', 'down')),
+      k(0.50, h(0.13, 0.09, 0.29, 'bent-B', 'out'), h(-0.13, 0.09, 0.29, 'bent-B', 'out')),
+      k(1, h(0.125, 0.12, 0.34, 'bent-B', 'up'), h(-0.125, 0.12, 0.34, 'bent-B', 'up')),
     ],
   },
   {
@@ -218,20 +221,20 @@ const SIGNS: AslSignEntry[] = [
     gloss: 'WORK', english: 'work', durationMs: 900,
     howTo: 'Tap your right fist on the back of your left fist twice.',
     keyframes: [
-      k(0, h(0.135, 0.16, 0.34, 'S', 'down'), h(-0.065, 0, 0.28, 'S', 'down')),
-      k(0.3, h(0.125, 0.09, 0.34, 'S', 'down'), h(-0.065, 0, 0.28, 'S', 'down')),
-      k(0.6, h(0.135, 0.15, 0.34, 'S', 'down'), h(-0.065, 0, 0.28, 'S', 'down')),
-      k(1, h(0.125, 0.09, 0.34, 'S', 'down'), h(-0.065, 0, 0.28, 'S', 'down')),
+      k(0, h(0.155, 0.16, 0.34, 'S', 'down'), h(-0.065, 0, 0.28, 'S', 'down')),
+      k(0.3, h(0.145, 0.09, 0.34, 'S', 'down'), h(-0.065, 0, 0.28, 'S', 'down')),
+      k(0.6, h(0.155, 0.15, 0.34, 'S', 'down'), h(-0.065, 0, 0.28, 'S', 'down')),
+      k(1, h(0.145, 0.09, 0.34, 'S', 'down'), h(-0.065, 0, 0.28, 'S', 'down')),
     ],
   },
   {
     gloss: 'TODAY', english: 'today', durationMs: 1100,
     howTo: 'Sign NOW (both bent hands drop), then DAY (index arm sweeps across).',
     keyframes: [
-      k(0, h(0.15, 0.1, 0.3, 'Y', 'up'), h(-0.15, 0.1, 0.3, 'Y', 'up')),
-      k(0.4, h(0.15, 0.025, 0.3, 'Y', 'up'), h(-0.15, 0.025, 0.3, 'Y', 'up')),
-      k(0.6, h(0.22, 0.25, 0.3, '1'), h(-0.14, 0.025, 0.29, 'B', 'down')),
-      k(1, h(0.04, 0.055, 0.39, '1'), h(-0.14, 0.025, 0.29, 'B', 'down')),
+      k(0, h(0.155, 0.1, 0.32, 'Y', 'up'), h(-0.15, 0.1, 0.3, 'Y', 'up')),
+      k(0.4, h(0.155, 0.025, 0.32, 'Y', 'up'), h(-0.15, 0.025, 0.3, 'Y', 'up')),
+      k(0.6, h(0.225, 0.25, 0.32, '1'), h(-0.14, 0.025, 0.29, 'B', 'down')),
+      k(1, h(0.045, 0.055, 0.41, '1'), h(-0.14, 0.025, 0.29, 'B', 'down')),
     ],
   },
   {
@@ -255,17 +258,17 @@ const SIGNS: AslSignEntry[] = [
     gloss: 'TIME', english: 'time', durationMs: 800,
     howTo: 'Tap your index finger on the back of your other wrist, like a watch.',
     keyframes: [
-      k(0, h(0.085, 0.14, 0.34, 'X', 'down'), h(-0.14, 0, 0.27, 'S', 'down')),
-      k(0.5, h(0.055, 0.085, 0.34, 'X', 'down'), h(-0.14, 0, 0.27, 'S', 'down')),
-      k(1, h(0.085, 0.14, 0.34, 'X', 'down'), h(-0.14, 0, 0.27, 'S', 'down')),
+      k(0, h(0.115, 0.14, 0.34, 'X', 'down'), h(-0.14, 0, 0.27, 'S', 'down')),
+      k(0.5, h(0.085, 0.085, 0.34, 'X', 'down'), h(-0.14, 0, 0.27, 'S', 'down')),
+      k(1, h(0.115, 0.14, 0.34, 'X', 'down'), h(-0.14, 0, 0.27, 'S', 'down')),
     ],
   },
   {
     gloss: 'HELP', english: 'help', durationMs: 900,
     howTo: 'Rest a thumbs-up fist on your other flat palm and lift both up.',
     keyframes: [
-      k(0, h(0.065, 0.155, 0.24, 'A', 'side'), h(-0.08, 0.03, 0.31, 'B', 'up')),
-      k(1, h(0.065, 0.295, 0.26, 'A', 'side'), h(-0.08, 0.17, 0.33, 'B', 'up')),
+      k(0, h(0.095, 0.155, 0.24, 'A', 'side'), h(-0.08, 0.03, 0.31, 'B', 'up')),
+      k(1, h(0.095, 0.295, 0.26, 'A', 'side'), h(-0.08, 0.17, 0.33, 'B', 'up')),
     ],
     kid: { emoji: '🤝', color: 'from-teal-200 to-emerald-300', scene: 'Friends helping each other' },
   },
@@ -288,15 +291,15 @@ const SIGNS: AslSignEntry[] = [
     howTo: 'Both open hands palms-in, twist them out quickly.',
     keyframes: [
       k(0, h(0.12, 0.16, 0.28, '5', 'in'), h(-0.12, 0.16, 0.28, '5', 'in')),
-      k(1, h(0.24, 0.14, 0.32, '5', 'out'), h(-0.24, 0.14, 0.32, '5', 'out')),
+      k(1, h(0.225, 0.14, 0.32, '5', 'out'), h(-0.225, 0.14, 0.32, '5', 'out')),
     ],
   },
   {
     gloss: 'GOOD', english: 'good', durationMs: 900,
     howTo: 'Flat fingertips at your chin, then lower the hand onto your other palm.',
     keyframes: [
-      k(0, h(0.09, 0.305, 0.27, 'B', 'in'), h(-0.10, 0.06, 0.28, 'B', 'up')),
-      k(1, h(0.085, 0.125, 0.33, 'B', 'up'), h(-0.10, 0.06, 0.28, 'B', 'up')),
+      k(0, h(0.11, 0.305, 0.27, 'B', 'in'), h(-0.10, 0.06, 0.28, 'B', 'up')),
+      k(1, h(0.105, 0.125, 0.33, 'B', 'up'), h(-0.10, 0.06, 0.28, 'B', 'up')),
     ],
     kid: { emoji: '⭐', color: 'from-yellow-200 to-orange-300', scene: 'A shiny gold star' },
   },
@@ -390,10 +393,10 @@ const SIGNS: AslSignEntry[] = [
     gloss: 'LEARN', english: 'learn', durationMs: 950,
     howTo: 'Pick up imaginary information from your flat, upturned palm. Bring your gathered fingertips to your forehead.',
     keyframes: [
-      k(0, h(0.055, 0.10, 0.35, 'C', 'down', { wristRotationDeg: 40 }), learnBase),
-      k(0.22, h(0.045, 0.075, 0.36, 'flat-O', 'down', { wristRotationDeg: 40 }), learnBase),
-      k(0.58, h(0.19, 0.37, 0.27, 'flat-O', 'in', { wristRotationDeg: 20 }), learnBase),
-      k(1, h(0.23, 0.49, 0.19, 'flat-O', 'in'), learnBase),
+      k(0, h(0.07, 0.10, 0.35, 'C', 'down', { wristRotationDeg: 40 }), learnBase),
+      k(0.22, h(0.06, 0.075, 0.36, 'flat-O', 'down', { wristRotationDeg: 40 }), learnBase),
+      k(0.58, h(0.205, 0.37, 0.27, 'flat-O', 'in', { wristRotationDeg: 20 }), learnBase),
+      k(1, h(0.245, 0.49, 0.19, 'flat-O', 'in'), learnBase),
     ],
     kid: { emoji: '📚', color: 'from-sky-200 to-blue-300', scene: 'Learning something from a book' },
   },
@@ -401,11 +404,11 @@ const SIGNS: AslSignEntry[] = [
     gloss: 'FRIEND', english: 'friend', durationMs: 1000,
     howTo: 'Hook your index fingers together. Separate them, switch which hand is on top, and hook them together again.',
     keyframes: [
-      k(0, h(0.09, 0.13, 0.30, 'X', 'down', { wristRotationDeg: 85 }), h(-0.09, 0.05, 0.30, 'X', 'up', { wristRotationDeg: 85 })),
-      k(0.24, h(0.095, 0.11, 0.33, 'X', 'down', { wristRotationDeg: 85 }), h(-0.095, 0.06, 0.28, 'X', 'up', { wristRotationDeg: 85 })),
-      k(0.55, h(0.13, 0.08, 0.34, 'X', 'in', { wristRotationDeg: 85 }), h(-0.13, 0.09, 0.29, 'X', 'in', { wristRotationDeg: -85 })),
-      k(0.82, h(0.095, 0.06, 0.33, 'X', 'up', { wristRotationDeg: -85 }), h(-0.095, 0.11, 0.28, 'X', 'down', { wristRotationDeg: -85 })),
-      k(1, h(0.095, 0.06, 0.33, 'X', 'up', { wristRotationDeg: -85 }), h(-0.095, 0.11, 0.28, 'X', 'down', { wristRotationDeg: -85 })),
+      k(0, h(0.10, 0.13, 0.30, 'X', 'down', { wristRotationDeg: 85 }), h(-0.10, 0.05, 0.30, 'X', 'up', { wristRotationDeg: 85 })),
+      k(0.24, h(0.105, 0.11, 0.33, 'X', 'down', { wristRotationDeg: 85 }), h(-0.105, 0.06, 0.28, 'X', 'up', { wristRotationDeg: 85 })),
+      k(0.55, h(0.14, 0.08, 0.34, 'X', 'in', { wristRotationDeg: 85 }), h(-0.14, 0.09, 0.29, 'X', 'in', { wristRotationDeg: -85 })),
+      k(0.82, h(0.105, 0.06, 0.33, 'X', 'up', { wristRotationDeg: -85 }), h(-0.105, 0.11, 0.28, 'X', 'down', { wristRotationDeg: -85 })),
+      k(1, h(0.105, 0.06, 0.33, 'X', 'up', { wristRotationDeg: -85 }), h(-0.105, 0.11, 0.28, 'X', 'down', { wristRotationDeg: -85 })),
     ],
     kid: { emoji: '🤝', color: 'from-amber-200 to-orange-300', scene: 'Two friends greeting each other' },
   },
@@ -413,9 +416,9 @@ const SIGNS: AslSignEntry[] = [
     gloss: 'MORNING', english: 'morning', durationMs: 900,
     howTo: 'Hold your non-dominant forearm across your body. Raise your palm-up dominant hand from below it, like the sun rising.',
     keyframes: [
-      k(0, h(0.17, 0.015, 0.31, 'B', 'up'), morningBase),
-      k(0.45, h(0.17, 0.09, 0.31, 'B', 'up'), morningBase),
-      k(1, h(0.15, 0.24, 0.28, 'bent-B', 'in'), morningBase),
+      k(0, h(0.185, 0.015, 0.31, 'B', 'up'), morningBase),
+      k(0.45, h(0.185, 0.09, 0.31, 'B', 'up'), morningBase),
+      k(1, h(0.165, 0.24, 0.28, 'bent-B', 'in'), morningBase),
     ],
     kid: { emoji: '🌅', color: 'from-orange-200 to-amber-300', scene: 'The sun rising over the horizon' },
   },
@@ -449,11 +452,11 @@ const SIGNS: AslSignEntry[] = [
     gloss: 'NAME', english: 'name', durationMs: 800,
     howTo: 'Extend your index and middle fingers together on each hand. Cross the pairs and tap the dominant pair on the other pair twice.',
     keyframes: [
-      k(0, h(0.07, 0.20, 0.32, 'H', 'down', { wristRotationDeg: 48 }), nameBase),
-      k(0.26, h(0.07, 0.14, 0.33, 'H', 'down', { wristRotationDeg: 48 }), nameBase),
-      k(0.51, h(0.07, 0.19, 0.32, 'H', 'down', { wristRotationDeg: 48 }), nameBase),
-      k(0.78, h(0.07, 0.14, 0.33, 'H', 'down', { wristRotationDeg: 48 }), nameBase),
-      k(1, h(0.07, 0.14, 0.33, 'H', 'down', { wristRotationDeg: 48 }), nameBase),
+      k(0, h(0.09, 0.20, 0.32, 'H', 'down', { wristRotationDeg: 48 }), nameBase),
+      k(0.26, h(0.09, 0.14, 0.33, 'H', 'down', { wristRotationDeg: 48 }), nameBase),
+      k(0.51, h(0.09, 0.19, 0.32, 'H', 'down', { wristRotationDeg: 48 }), nameBase),
+      k(0.78, h(0.09, 0.14, 0.33, 'H', 'down', { wristRotationDeg: 48 }), nameBase),
+      k(1, h(0.09, 0.14, 0.33, 'H', 'down', { wristRotationDeg: 48 }), nameBase),
     ],
     kid: { emoji: '🏷️', color: 'from-blue-200 to-indigo-300', scene: 'Writing your name on a name tag' },
   },
@@ -461,12 +464,12 @@ const SIGNS: AslSignEntry[] = [
     gloss: 'WHEN', english: 'when?', durationMs: 1050, facialCue: 'eyebrows_furrowed',
     howTo: 'Hold your non-dominant index finger upright. Circle its tip once with your dominant index finger, then touch the tips together.',
     keyframes: [
-      k(0, h(0.06, 0.24, 0.34, '1', 'down', { wristRotationDeg: 85 }), whenBase),
-      k(0.22, h(0.04, 0.30, 0.33, '1', 'down', { wristRotationDeg: 70 }), whenBase),
-      k(0.45, h(0.11, 0.26, 0.34, '1', 'down', { wristRotationDeg: 75 }), whenBase),
-      k(0.69, h(0.10, 0.19, 0.36, '1', 'down', { wristRotationDeg: 85 }), whenBase),
-      k(0.88, h(0.04, 0.20, 0.36, '1', 'down', { wristRotationDeg: 88 }), whenBase),
-      k(1, h(0.06, 0.24, 0.34, '1', 'down', { wristRotationDeg: 85 }), whenBase),
+      k(0, h(0.085, 0.24, 0.34, '1', 'down', { wristRotationDeg: 85 }), whenBase),
+      k(0.22, h(0.065, 0.30, 0.33, '1', 'down', { wristRotationDeg: 70 }), whenBase),
+      k(0.45, h(0.135, 0.26, 0.34, '1', 'down', { wristRotationDeg: 75 }), whenBase),
+      k(0.69, h(0.125, 0.19, 0.36, '1', 'down', { wristRotationDeg: 85 }), whenBase),
+      k(0.88, h(0.065, 0.20, 0.36, '1', 'down', { wristRotationDeg: 88 }), whenBase),
+      k(1, h(0.085, 0.24, 0.34, '1', 'down', { wristRotationDeg: 85 }), whenBase),
     ],
     kid: { emoji: '📅', color: 'from-sky-200 to-cyan-300', scene: 'Asking when something will happen' },
   },
@@ -484,11 +487,11 @@ const SIGNS: AslSignEntry[] = [
     gloss: 'TEAM', english: 'team', durationMs: 1050,
     howTo: 'Make two T-hands with your thumbs tucked between index and middle fingers. Start with your hands together, then trace a horizontal circle and bring them back together.',
     keyframes: [
-      k(0, h(0.095, 0.12, 0.20, 'T'), h(-0.095, 0.12, 0.18, 'T')),
-      k(0.25, h(0.14, 0.12, 0.24, 'T'), h(-0.14, 0.12, 0.24, 'T')),
-      k(0.50, h(0.18, 0.12, 0.33, 'T', 'side'), h(-0.18, 0.12, 0.33, 'T', 'side')),
-      k(0.75, h(0.12, 0.12, 0.41, 'T', 'in'), h(-0.12, 0.12, 0.41, 'T', 'in')),
-      k(1, h(0.09, 0.12, 0.40, 'T', 'in'), h(-0.09, 0.12, 0.38, 'T', 'in')),
+      k(0, h(0.10, 0.12, 0.20, 'T'), h(-0.10, 0.12, 0.18, 'T')),
+      k(0.25, h(0.145, 0.12, 0.24, 'T'), h(-0.145, 0.12, 0.24, 'T')),
+      k(0.50, h(0.185, 0.12, 0.33, 'T', 'side'), h(-0.185, 0.12, 0.33, 'T', 'side')),
+      k(0.75, h(0.125, 0.12, 0.41, 'T', 'in'), h(-0.125, 0.12, 0.41, 'T', 'in')),
+      k(1, h(0.095, 0.12, 0.40, 'T', 'in'), h(-0.095, 0.12, 0.38, 'T', 'in')),
     ],
     kid: { emoji: '🏅', color: 'from-green-200 to-emerald-300', scene: 'A team gathering before a game' },
   },
@@ -530,9 +533,9 @@ const SIGNS: AslSignEntry[] = [
     gloss: 'READY', english: 'ready', durationMs: 750,
     howTo: 'Cross your index and middle fingers on each hand. Start with both R-hands close in front of you, then move them sharply apart.',
     keyframes: [
-      k(0, h(0.105, 0.14, 0.34, 'R', 'down', { fingerSpreadDeg: crossedFingers, wristRotationDeg: 32 }), h(-0.105, 0.14, 0.29, 'R', 'down', { fingerSpreadDeg: crossedFingers, wristRotationDeg: -32 })),
-      k(0.68, h(0.17, 0.14, 0.30, 'R', 'down', { fingerSpreadDeg: crossedFingers }), h(-0.17, 0.14, 0.30, 'R', 'down', { fingerSpreadDeg: crossedFingers })),
-      k(1, h(0.17, 0.14, 0.30, 'R', 'down', { fingerSpreadDeg: crossedFingers }), h(-0.17, 0.14, 0.30, 'R', 'down', { fingerSpreadDeg: crossedFingers })),
+      k(0, h(0.11, 0.14, 0.34, 'R', 'down', { fingerSpreadDeg: crossedFingers, wristRotationDeg: 32 }), h(-0.11, 0.14, 0.29, 'R', 'down', { fingerSpreadDeg: crossedFingers, wristRotationDeg: -32 })),
+      k(0.68, h(0.175, 0.14, 0.30, 'R', 'down', { fingerSpreadDeg: crossedFingers }), h(-0.175, 0.14, 0.30, 'R', 'down', { fingerSpreadDeg: crossedFingers })),
+      k(1, h(0.175, 0.14, 0.30, 'R', 'down', { fingerSpreadDeg: crossedFingers }), h(-0.175, 0.14, 0.30, 'R', 'down', { fingerSpreadDeg: crossedFingers })),
     ],
     kid: { emoji: '🚦', color: 'from-lime-200 to-green-300', scene: 'Ready for the light to turn green' },
   },
@@ -541,8 +544,8 @@ const SIGNS: AslSignEntry[] = [
 /** Rest pose used between signs and when idle. */
 export const REST_POSE: AslKeyframe = k(
   0,
-  h(0.16, -0.09, 0.24, 'bent-B', 'in'),
-  h(-0.16, -0.09, 0.24, 'bent-B', 'in'),
+  h(0.16, -0.09, 0.24, 'relaxed', 'in'),
+  h(-0.16, -0.09, 0.24, 'relaxed', 'in'),
 );
 
 // These endings need a short release before blending into the next sign.
