@@ -60,7 +60,6 @@ export default function App() {
   const requestIdRef = useRef(0);
 
   const corporate = state.mode === 'corporate';
-  const platformInfo = getPlatform(state.meetingPlatform);
 
   /* ---------------- translation pipeline ---------------- */
 
@@ -332,9 +331,7 @@ export default function App() {
               onToggleListening={toggleListening}
               audioLevel={speech.audioLevel}
               error={speech.error}
-              allowTabCapture={corporate && state.meetingPlatform !== 'boardroom'}
-              tabLabel={`Share ${platformInfo.shortLabel} Tab`}
-              micLabel={corporate && state.meetingPlatform === 'boardroom' ? 'Boardroom Mic' : 'Microphone'}
+              allowTabCapture={corporate}
               variant="light"
             />
           </header>
@@ -356,6 +353,10 @@ export default function App() {
               emotionTag={state.emotionTag}
               facialCue={state.facialCue}
               isListening={state.isListening}
+              audioSource={state.audioSource}
+              audioLevel={speech.audioLevel}
+              onToggleListening={toggleListening}
+              listeningError={speech.error}
               signerViewport={avatar}
               engineLabel={engineLabel}
               fingerspellSlot={
