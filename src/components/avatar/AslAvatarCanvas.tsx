@@ -312,12 +312,20 @@ function mixInto(a: ResolvedPose, b: ResolvedPose, e: number, out: ResolvedPose)
  */
 const REST_RIGHT: HandPose = {
   ...REST_POSE.right,
+  // Distinct, symmetric resting anchors with generous centre clearance.
+  x: Math.max(REST_POSE.right.x, 0.19),
   y: Math.max(REST_POSE.right.y, -0.18),
   z: Math.max(REST_POSE.right.z, 0.2),
   palm: 'side',
 };
 const REST_LEFT: HandPose = REST_POSE.left
-  ? { ...REST_POSE.left, y: Math.max(REST_POSE.left.y, -0.18), z: Math.max(REST_POSE.left.z, 0.2), palm: 'side' }
+  ? {
+      ...REST_POSE.left,
+      x: Math.min(REST_POSE.left.x, -0.19),
+      y: Math.max(REST_POSE.left.y, -0.18),
+      z: Math.max(REST_POSE.left.z, 0.2),
+      palm: 'side',
+    }
   : { ...REST_RIGHT, x: -REST_RIGHT.x };
 
 const scratchA = makeResolved();
@@ -682,13 +690,25 @@ const SIGN_CENTER = new THREE.Vector3(0, 0.2, 0.22);
 const HAND_SCALE = 2.02;
 /** Extra scale / lift for the hands in `Sign Only`. */
 const HANDS_FOCUS_SCALE = 0.08;
-const HANDS_FOCUS_LIFT = 0.02;
+/** `Sign Only`: lift the hands toward the stage centre (the frame clamp keeps fingertips in view). */
+const HANDS_FOCUS_LIFT = 0.06;
 /** Lip sculpture scale in `Sign + Lips`, and in the `Read Lips` close-up (~40% of width). */
 const LIP_SCALE = 4;
 const LIP_SCALE_FOCUS = 6.25;
-/** Lips sit in the upper-middle third; in `Read Lips` they move to centre. */
-const LIPS_POS = new THREE.Vector3(0, 0.2, 0.06);
-const LIPS_FOCUS_Y = 0.04;
+/**
+ * Hard layout zones, in stage units (visible frame ≈ x −0.50…0.50, y −0.32…0.42):
+ *  - `Sign + Lips`: lips locked high (~80% of frame height); the top of either
+ *    hand can never rise above HANDS_CEILING_Y (~42% of height) → ≥ 0.16 clear
+ *    space under the lips even with the mouth fully open.
+ *  - `Read Lips`: lips centred slightly above middle.
+ *  - Always: each hand's inner edge stays ≥ CENTER_BUFFER from x = 0 (≥ 0.12
+ *    empty gap between the hands), and no hand leaves the top of the frame.
+ */
+const LIPS_POS = new THREE.Vector3(0, 0.27, 0.06);
+const LIPS_FOCUS_Y = 0.08;
+const HANDS_CEILING_Y = -0.01;
+const CENTER_BUFFER = 0.06;
+const FRAME_TOP_Y = 0.41;
 /**
  * Wrist pitch: the virtual forearm direction is flattened toward the screen
  * plane and lifted slightly.
@@ -1394,19 +1414,39 @@ export default function AslAvatarCanvas({
       );
       mouth.visible = lv > 0.02;
 
-      // Hands never overlap the lips: while both are visible, any hand whose bounds
-      // reach the lips' bounds (with room for a fully open mouth) is pushed below them.
-      if (mouth.visible && layout.visible) {
-        mouth.updateMatrixWorld(true);
-        lipBox.setFromObject(mouth);
-        const lipBottom = lipBox.min.y - 0.016 * mouth.scale.y - LIP_CLEARANCE;
+      /* ---- hard spatial locks (measured on each hand's real 3D bounds) ---- */
+      if (layout.visible) {
+        // Vertical ceiling: the frame top always; in Sign + Lips the hands' zone ceiling
+        // (blended by how visible both are, so mode switches stay smooth).
+        const bothW = Math.min(hv, lv);
+        let ceiling = lerp(FRAME_TOP_Y, HANDS_CEILING_Y, bothW);
+        let lipBottom = Infinity;
+        if (mouth.visible) {
+          mouth.updateMatrixWorld(true);
+          lipBox.setFromObject(mouth);
+          // Leave room for a fully open mouth (the open morph isn't in the bounds).
+          lipBottom = lipBox.min.y - 0.016 * mouth.scale.y - LIP_CLEARANCE;
+          ceiling = Math.min(ceiling, lipBottom);
+        }
+
         for (const arm of arms) {
           const group = arm.hand.group;
           group.updateMatrixWorld(true);
           handBox.setFromObject(group);
-          const inLine = handBox.max.x > lipBox.min.x - LIP_CLEARANCE && handBox.min.x < lipBox.max.x + LIP_CLEARANCE;
-          const intrusion = handBox.max.y - lipBottom;
-          if (inLine && intrusion > 0) group.position.y -= intrusion;
+
+          // Horizontal lock: the dominant hand lives left of centre (stage −x), the
+          // non-dominant hand right of it; neither inner edge may cross the buffer.
+          let dx = 0;
+          if (arm.side === 1 && handBox.max.x > -CENTER_BUFFER) dx = -CENTER_BUFFER - handBox.max.x;
+          if (arm.side === -1 && handBox.min.x < CENTER_BUFFER) dx = CENTER_BUFFER - handBox.min.x;
+
+          // Vertical lock: the top of the hand never rises above the ceiling.
+          const dy = handBox.max.y > ceiling ? ceiling - handBox.max.y : 0;
+
+          if (dx !== 0 || dy !== 0) {
+            group.position.x += dx;
+            group.position.y += dy;
+          }
         }
       }
 
