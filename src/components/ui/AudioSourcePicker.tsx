@@ -17,7 +17,6 @@ interface AudioSourcePickerProps {
   allowTabCapture?: boolean;
   tabLabel?: string;
   micLabel?: string;
-  variant?: 'dark' | 'light';
 }
 
 export default function AudioSourcePicker({
@@ -26,11 +25,9 @@ export default function AudioSourcePicker({
   isListening,
   error,
   allowTabCapture = true,
-  variant = 'light',
 }: AudioSourcePickerProps) {
   if (!allowTabCapture) return null;
 
-  const dark = variant === 'dark';
   const options: Array<{ value: AudioSource; label: string; hint: string; Icon: typeof Mic }> = [
     {
       value: 'meeting_tab',
@@ -51,9 +48,7 @@ export default function AudioSourcePicker({
       <div
         role="radiogroup"
         aria-label="Audio source"
-        className={`inline-flex rounded-xl border p-1 ${
-          dark ? 'border-slate-700 bg-slate-900' : 'border-[#DED7F1] bg-white'
-        }`}
+        className="inline-flex h-9 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] p-1"
       >
         {options.map(({ value, label, hint, Icon }) => {
           const active = source === value;
@@ -66,23 +61,19 @@ export default function AudioSourcePicker({
               disabled={isListening}
               onClick={() => onSourceChange(value)}
               title={hint}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                 active
-                  ? 'bg-[#5356AD] text-white'
-                  : dark
-                    ? 'text-slate-300 hover:bg-slate-800'
-                    : 'text-[#55536A] hover:bg-[#F3F0FF] hover:text-[#27253C]'
+                  ? 'bg-[var(--app-accent)] text-[var(--app-on-accent)]'
+                  : 'text-[var(--app-muted)] hover:bg-[var(--app-surface-2)] hover:text-[var(--app-ink)]'
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
-              {label}
+              <span className="hidden sm:inline">{label}</span>
             </button>
           );
         })}
       </div>
-      {error && (
-        <p className={`text-xs font-medium ${dark ? 'text-amber-300' : 'text-rose-700'}`}>{error}</p>
-      )}
+      {error && <p className="text-xs font-medium text-[var(--app-live)]">{error}</p>}
     </div>
   );
 }

@@ -1,13 +1,16 @@
 /**
  * PERSON 5 — App shell. Owns the single shared VoiceOsState and wires every
  * module together for the two editions:
- *   - Corporate Edition: any meeting platform + live action items
- *   - Education & Kids Edition: young kids + classroom lessons
+ *   - Corporate Edition (Work): any meeting platform + live action items
+ *   - Education & Kids Edition (Learn): young kids + classroom lessons
+ *
+ * Both editions share one shell: the same top bar, container width, translation
+ * bar and global light / dark theme (tokens live on .app-shell in index.css).
  * Feature work should happen inside the components/services; keep this file
  * to wiring so merges stay painless.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Hand, LoaderCircle, Send, Zap } from 'lucide-react';
+import { LoaderCircle, Send, Zap } from 'lucide-react';
 import {
   initialVoiceOsState,
   type AppMode,
@@ -25,6 +28,7 @@ import { needsFingerspelling } from './data/aslSignLibrary';
 import { getPlatform } from './data/meetingPlatforms';
 import EditionSwitcher from './components/ui/EditionSwitcher';
 import AudioSourcePicker from './components/ui/AudioSourcePicker';
+import ThemeToggle from './components/ui/ThemeToggle';
 import AslAvatarCanvas from './components/avatar/AslAvatarCanvas';
 import FingerspellCard from './components/avatar/FingerspellCard';
 import CorporateWorkspace from './components/corporate/CorporateWorkspace';
@@ -39,11 +43,32 @@ interface ActiveToken {
 
 const LLM_LABEL = `LLM · ${GLOSS_MODEL}`;
 const MOCK_LABEL = 'Local mock engine';
-const EDUCATION_THEME_KEY = 'voice-os.education-theme';
+const THEME_KEY = 'voice-os.theme';
+/** Earlier builds stored the Education-only theme here. */
+const LEGACY_THEME_KEY = 'voice-os.education-theme';
+
+const DEMO_CHIP_COLORS = [
+  'bg-[#FFB4A2] text-[#5C1A0E] hover:bg-[#FCA590]',
+  'bg-[#A2E5DB] text-[#11423B] hover:bg-[#8EDBD0]',
+  'bg-[#FFE589] text-[#4A3800] hover:bg-[#FDDD68]',
+  'bg-[#C9D6FF] text-[#1E2A5E] hover:bg-[#B5C6FF]',
+];
 
 function defaultSpeaker(mode: AppMode, level: LearnerLevel): string {
   if (mode === 'corporate') return 'You';
   return level === 'classroom' ? 'Teacher' : 'Kid';
+}
+
+/** Saved choice wins; otherwise dark, matching the cerulean 3D stage. */
+function readInitialDarkMode(): boolean {
+  try {
+    const saved = window.localStorage.getItem(THEME_KEY) ?? window.localStorage.getItem(LEGACY_THEME_KEY);
+    if (saved === 'light') return false;
+    if (saved === 'dark') return true;
+  } catch {
+    // Storage unavailable: fall through to the default.
+  }
+  return true;
 }
 
 export default function App() {
@@ -58,13 +83,7 @@ export default function App() {
   const [isTranslating, setIsTranslating] = useState(false);
   const [showDemos, setShowDemos] = useState(false);
   const [practicePick, setPracticePick] = useState<string | null>(null);
-  const [educationDarkMode, setEducationDarkMode] = useState(() => {
-    try {
-      return window.localStorage.getItem(EDUCATION_THEME_KEY) === 'dark';
-    } catch {
-      return false;
-    }
-  });
+  const [darkMode, setDarkMode] = useState(readInitialDarkMode);
   const requestIdRef = useRef(0);
 
   const corporate = state.mode === 'corporate';
@@ -137,6 +156,7 @@ export default function App() {
     setSpeakerName(defaultSpeaker(mode, state.learnerLevel));
     setActive({ index: -1, token: null, fingerspelled: false });
     setPracticePick(null);
+    setShowDemos(false);
     patch({
       ...initialVoiceOsState,
       mode,
@@ -156,11 +176,11 @@ export default function App() {
     setSpeakerName(defaultSpeaker('education', learnerLevel));
   };
 
-  const toggleEducationTheme = () => {
-    const darkMode = !educationDarkMode;
-    setEducationDarkMode(darkMode);
+  const toggleTheme = () => {
+    const next = !darkMode;
+    setDarkMode(next);
     try {
-      window.localStorage.setItem(EDUCATION_THEME_KEY, darkMode ? 'dark' : 'light');
+      window.localStorage.setItem(THEME_KEY, next ? 'dark' : 'light');
     } catch {
       // Keep the selected mode for this session if storage is unavailable.
     }
@@ -217,77 +237,61 @@ export default function App() {
   const avatar = (
     <AslAvatarCanvas
       key={state.mode}
+      edition={state.mode}
+      colorMode={darkMode ? 'dark' : 'light'}
       glossTokens={state.aslGlossTokens}
       facialCue={state.facialCue}
       emotionTag={state.emotionTag}
       playKey={playKey}
-      theme={corporate || educationDarkMode ? 'dark' : 'kids'}
       className="absolute inset-0"
       onTokenChange={handleTokenChange}
     />
   );
 
   const demos = getDemoSentences(state.mode);
-  const demoChipColors = [
-    'bg-[#FFB4A2] text-[#5C1A0E] hover:bg-[#FCA590]',
-    'bg-[#A2E5DB] text-[#11423B] hover:bg-[#8EDBD0]',
-    'bg-[#FFE589] text-[#4A3800] hover:bg-[#FDDD68]',
-    'bg-[#C3B5FF] text-[#281E5D] hover:bg-[#B2A1FA]',
-  ];
 
   const translationControls = (
-    <div
-      className={`flex flex-col gap-2.5 rounded-2xl border p-2.5 ${
-        corporate ? 'border-[#DED7F1] bg-white' : 'border-[#C3B5FF] bg-[#F8F6FF]'
-      }`}
-    >
+    <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] p-2.5 shadow-[var(--app-shadow)]">
       <div className="flex flex-wrap items-center gap-2">
         <form onSubmit={submitTyped} className="flex min-w-0 flex-1 items-center gap-2">
           <input
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
-            placeholder={corporate ? 'Type anything spoken in the meeting to sign…' : '…or type a sentence or lesson line'}
-            className={`min-w-0 flex-1 rounded-xl border px-3.5 py-2 text-sm outline-none transition-colors focus:border-[#5356AD] ${
-              corporate
-                ? 'border-[#DED7F1] bg-[#F8F6FF] text-[#27253C] placeholder:text-[#64607D]'
-                : 'border-black/10 bg-white text-slate-800 placeholder:text-slate-400 focus:border-violet-400'
-            }`}
+            aria-label={corporate ? 'Type what was said in the meeting' : 'Type a sentence or lesson line'}
+            placeholder={corporate ? 'Type anything spoken in the meeting to sign…' : 'Type a sentence or lesson line to sign…'}
+            className="min-w-0 flex-1 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-2)] px-3.5 py-2 text-sm text-[var(--app-ink)] outline-none transition-colors placeholder:text-[var(--app-muted)] focus:border-[var(--app-accent-hover)]"
           />
           <button
             type="submit"
             disabled={isTranslating}
             aria-label="Translate to ASL"
             title="Translate to ASL"
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-white transition-colors disabled:opacity-60 ${
-              corporate ? 'bg-[#5356AD] hover:bg-[#434696]' : 'bg-violet-500 hover:bg-violet-600'
-            }`}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--app-accent)] px-3.5 py-2 text-xs font-bold text-[var(--app-on-accent)] transition-colors hover:bg-[var(--app-accent-hover)] disabled:opacity-60"
           >
             {isTranslating ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             <span className="hidden sm:inline">Sign</span>
           </button>
         </form>
 
-        {corporate && (
-          <button
-            type="button"
-            onClick={() => setShowDemos((v) => !v)}
-            aria-expanded={showDemos}
-            title="Try a 1-click demo phrase"
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
-              showDemos
-                ? 'border-[#5356AD] bg-[#F3F0FF] text-[#5356AD]'
-                : 'border-[#DED7F1] bg-[#FFE589] text-[#4A3800] hover:bg-[#FDDD68]'
-            }`}
-          >
-            <Zap className="h-3.5 w-3.5" />
-            <span>Demos</span>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setShowDemos((v) => !v)}
+          aria-expanded={showDemos}
+          title="Try a 1-click demo phrase"
+          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+            showDemos
+              ? 'border-[var(--app-accent-hover)] bg-[var(--app-accent-soft)] text-[var(--app-accent-ink)]'
+              : 'border-[var(--app-border)] bg-[var(--app-surface-2)] text-[var(--app-ink)] hover:border-[var(--app-border-strong)]'
+          }`}
+        >
+          <Zap className="h-3.5 w-3.5 text-amber-500" />
+          <span>Demos</span>
+        </button>
       </div>
 
-      {(!corporate || showDemos) && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-[#ECE7FA] pt-2">
-          <span className="flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-[#5356AD]">
+      {showDemos && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-[var(--app-border)] pt-2">
+          <span className="flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-[var(--app-accent-hover)]">
             <Zap className="h-3 w-3" /> Try:
           </span>
           {demos.map((demo, idx) => (
@@ -296,14 +300,10 @@ export default function App() {
               type="button"
               onClick={() => {
                 runDemo(demo);
-                if (corporate) setShowDemos(false);
+                setShowDemos(false);
               }}
               title={demo.transcript}
-              className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-colors ${
-                corporate
-                  ? demoChipColors[idx % demoChipColors.length]
-                  : 'bg-violet-100 text-violet-700 hover:bg-violet-200'
-              }`}
+              className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-colors ${DEMO_CHIP_COLORS[idx % DEMO_CHIP_COLORS.length]}`}
             >
               {demo.label}
             </button>
@@ -316,33 +316,23 @@ export default function App() {
   /* ---------------- render ---------------- */
 
   return (
-    <div
-      data-theme={corporate ? undefined : educationDarkMode ? 'dark' : 'light'}
-      className={`min-h-full transition-colors duration-300 ${
-        corporate
-          ? 'bg-[#F8F6FF] text-[#27253C]'
-          : 'education-theme text-slate-800'
-      }`}
-    >
-      <div className={corporate ? 'mx-auto flex max-w-[82rem] flex-col gap-4 px-4 py-4 sm:px-6' : 'mx-auto max-w-[865px]'}>
-        {corporate && (
-          <header className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#5356AD] text-white">
-                <Hand className="h-4.5 w-4.5" />
-              </div>
-              <div className="flex items-baseline gap-2">
-                <h1 className="font-['Fredoka',ui-rounded,system-ui,sans-serif] text-2xl font-semibold tracking-tight text-[#5356AD]">
-                  sona.
-                </h1>
-                <span className="hidden rounded-full bg-[#A2E5DB] px-2 py-0.5 text-[11px] font-bold text-[#11423B] sm:inline">
-                  Live ASL
-                </span>
-              </div>
-            </div>
+    <div data-theme={darkMode ? 'dark' : 'light'} className="app-shell transition-colors duration-300">
+      <div className="mx-auto flex max-w-[82rem] flex-col gap-4 px-4 py-4 sm:px-6">
+        {/* Shared top bar (identical in Work and Learn) */}
+        <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <div className="flex items-center gap-2.5">
+            <span className="app-logo">
+              <img src={`${import.meta.env.BASE_URL}education/sona-logo.png`} alt="" width={677} height={369} />
+            </span>
+            <h1 className="sr-only">Sona — Empowering Deaf Communities</h1>
+            <span className="rounded-full border border-[var(--app-border-strong)] bg-[var(--app-accent-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--app-accent-ink)]">
+              Live ASL
+            </span>
+          </div>
 
-            <EditionSwitcher edition={state.mode} onChange={handleEditionChange} />
+          <EditionSwitcher edition={state.mode} onChange={handleEditionChange} />
 
+          <div className="flex flex-wrap items-start justify-end gap-2">
             <AudioSourcePicker
               source={state.audioSource}
               onSourceChange={handleSourceChange}
@@ -351,11 +341,12 @@ export default function App() {
               audioLevel={speech.audioLevel}
               error={speech.error}
               allowTabCapture={corporate}
-              variant="light"
             />
-          </header>
-        )}
-        {corporate && translationControls}
+            <ThemeToggle darkMode={darkMode} onToggle={toggleTheme} />
+          </div>
+        </header>
+
+        {translationControls}
 
         {/* Edition content */}
         {corporate ? (
@@ -390,7 +381,7 @@ export default function App() {
             />
           </main>
         ) : (
-          <main>
+          <main className="education-scope flex flex-col gap-4">
             <EducationKidsStage
               glossTokens={state.aslGlossTokens}
               rawTranscript={state.rawTranscript}
@@ -400,38 +391,38 @@ export default function App() {
               signerViewport={avatar}
               learnerLevel={state.learnerLevel}
               onLearnerLevelChange={handleLearnerLevelChange}
-              darkMode={educationDarkMode}
-              onToggleTheme={toggleEducationTheme}
               speakerName={speakerName}
               onReplay={() => setPlayKey((k) => k + 1)}
               onToggleListening={toggleListening}
               isListening={speech.isListening}
               listeningError={speech.error}
-              onExitEducation={() => handleEditionChange('corporate')}
-              onPlayExample={(transcript, glossTokens) => runDemo({
-                id: 'education-example',
-                mode: 'education',
-                speaker: 'Kid',
-                label: transcript,
-                transcript,
-                result: { glossTokens, facialCue: 'neutral', emotionTag: 'CALM', kidVisualPrompt: '' },
-              })}
-              lessonOptions={translationControls}
+              onPlayExample={(transcript, glossTokens) =>
+                runDemo({
+                  id: 'education-example',
+                  mode: 'education',
+                  speaker: 'Kid',
+                  label: transcript,
+                  transcript,
+                  result: { glossTokens, facialCue: 'neutral', emotionTag: 'CALM', kidVisualPrompt: '' },
+                })
+              }
             />
 
-            <details className="px-4 py-2 text-sm text-[#5356AD]">
+            <details className="education-options rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] p-3 shadow-[var(--app-shadow)]">
               <summary className="education-disclosure-button">Sign practice</summary>
               <div className="mt-3 grid gap-3">
                 {state.aslGlossTokens.length > 0 && (
-                  <div className={`flex flex-wrap items-center justify-center gap-2 ${state.learnerLevel === 'classroom' ? 'font-sans' : 'font-kids'}`}>
-                    <span className="text-sm font-extrabold text-slate-500">Practise a word:</span>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <span className="text-sm font-extrabold text-[var(--app-muted)]">Practise a word:</span>
                     {state.aslGlossTokens.map((t, i) => (
                       <button
                         key={`${t}-${i}`}
                         type="button"
                         onClick={() => setPracticePick(t)}
-                        className={`rounded-full px-3 py-1 text-sm font-extrabold transition ${
-                          t === practiceTarget ? 'bg-violet-500 text-white' : 'bg-white text-violet-600 shadow-sm hover:bg-violet-50'
+                        className={`rounded-full border px-3 py-1 text-sm font-extrabold transition-colors ${
+                          t === practiceTarget
+                            ? 'border-[var(--app-accent)] bg-[var(--app-accent)] text-[var(--app-on-accent)]'
+                            : 'border-[var(--app-border)] bg-[var(--app-surface-2)] text-[var(--app-accent-ink)] hover:border-[var(--app-border-strong)]'
                         }`}
                       >
                         {t}
@@ -440,13 +431,15 @@ export default function App() {
                   </div>
                 )}
 
-                <PracticeMirror targetGloss={practiceTarget} level={state.learnerLevel} />
+                <div className="mx-auto w-full max-w-3xl">
+                  <PracticeMirror targetGloss={practiceTarget} level={state.learnerLevel} />
+                </div>
               </div>
             </details>
           </main>
         )}
 
-        <footer className={`pb-4 text-center text-[11px] ${corporate ? 'text-[#64607D]' : 'text-slate-600'}`}>
+        <footer className="pb-4 text-center text-[11px] text-[var(--app-muted)]">
           Sign animations are simplified approximations. Validate with Deaf ASL users before relying on them.
         </footer>
       </div>

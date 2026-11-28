@@ -60,6 +60,88 @@ body,
 
 body {
   margin: 0;
-  background: #f8f6ff;
+  background: #062438;
   -webkit-font-smoothing: antialiased;
+}
+
+/*
+ * Global app theme (both Work and Learn). Components read these tokens via
+ * Tailwind arbitrary values, e.g. bg-[var(--app-surface)], so one data-theme
+ * switch on .app-shell restyles the whole app.
+ *
+ * Dark = the deep cerulean / teal of the 3D signing stage. Light = an ice-blue
+ * counterpart so the cerulean stage never sits on stark white.
+ */
+.app-shell {
+  --app-bg: #eef7fc;
+  --app-bg-image: radial-gradient(1100px 520px at 50% -12%, #d4ecf9 0%, rgba(238, 247, 252, 0) 70%);
+  --app-surface: #fbfdff;
+  --app-surface-2: #eef7fc;
+  --app-border: #cfe6f3;
+  --app-border-strong: #93cdea;
+  --app-ink: #0b2a3f;
+  --app-muted: #4a687c;
+  --app-accent: #0284c7;
+  --app-accent-hover: #0369a1;
+  --app-accent-soft: #e0f2fe;
+  --app-accent-ink: #075985;
+  --app-on-accent: #ffffff;
+  --app-live: #e11d48;
+  --app-live-soft: #fff1f2;
+  --app-shadow: 0 1px 2px rgba(11, 42, 63, 0.06), 0 8px 24px -12px rgba(11, 42, 63, 0.18);
+  min-height: 100%;
+  background-color: var(--app-bg);
+  background-image: var(--app-bg-image);
+  background-attachment: fixed;
+  color: var(--app-ink);
+  color-scheme: light;
+}
+
+.app-shell[data-theme='dark'] {
+  --app-bg: #062438;
+  --app-bg-image: radial-gradient(1100px 560px at 50% -14%, #0b5578 0%, #083344 45%, rgba(6, 36, 56, 0) 100%);
+  --app-surface: #072f49;
+  --app-surface-2: #0a3a57;
+  --app-border: rgba(125, 211, 252, 0.16);
+  --app-border-strong: rgba(125, 211, 252, 0.34);
+  --app-ink: #e0f2fe;
+  --app-muted: #9cc3d8;
+  --app-accent: #0284c7;
+  --app-accent-hover: #0ea5e9;
+  --app-accent-soft: rgba(14, 165, 233, 0.16);
+  --app-accent-ink: #bae6fd;
+  --app-on-accent: #ffffff;
+  --app-live: #f43f5e;
+  --app-live-soft: rgba(244, 63, 94, 0.12);
+  --app-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 12px 32px -16px rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
+
+.app-shell :focus-visible {
+  outline: 2px solid var(--app-accent-hover);
+  outline-offset: 2px;
+}
+
+/* Cropped, theme-aware Sona logo mark (the PNG has wide transparent margins). */
+.app-logo {
+  position: relative;
+  display: block;
+  width: 3.4rem;
+  height: 3rem;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.app-logo img {
+  position: absolute;
+  top: -18.66%;
+  left: -61.51%;
+  width: 222.7%;
+  height: 137.7%;
+  max-width: none;
+}
+
+.app-shell[data-theme='dark'] .app-logo img {
+  /* Lift the deep-blue mark so it reads on cerulean, with a soft halo instead of a white box. */
+  filter: brightness(1.55) saturate(1.1) drop-shadow(0 0 6px rgba(125, 211, 252, 0.35));
 }

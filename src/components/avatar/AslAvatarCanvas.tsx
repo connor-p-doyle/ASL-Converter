@@ -26,7 +26,7 @@
  * Props are read through refs inside the render loop, so changing them never
  * rebuilds the WebGL scene.
  */
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import * as THREE from 'three';
 import { Check, RotateCcw } from 'lucide-react';
 import type { AppMode, EmotionTag, FacialCue } from '../../types/voiceOs';
@@ -55,6 +55,8 @@ interface AslAvatarCanvasProps {
   theme?: 'dark' | 'kids';
   /** Explicit edition; overrides `theme` when given. */
   edition?: AppMode;
+  /** Follows the app's light / dark mode: soft sky studio in light, deep cerulean in dark. */
+  colorMode?: ColorMode;
   /** Song / lesson / phrase title shown in the top bar (defaults to the gloss phrase). */
   title?: string;
   className?: string;
@@ -67,6 +69,7 @@ interface AslAvatarCanvasProps {
 }
 
 type ViewMode = 'both' | 'hands' | 'lips';
+type ColorMode = 'light' | 'dark';
 
 const VIEW_MODES: Array<{ value: ViewMode; label: string }> = [
   { value: 'both', label: 'Sign + Lips' },
@@ -446,8 +449,7 @@ const EDITION_STYLES: Record<AppMode, EditionStyle> = {
 
 /** Shared chrome classes (deep slate-teal surfaces, ice-cyan hairlines, cerulean accents). */
 const CHROME = {
-  root: 'bg-[radial-gradient(120%_90%_at_60%_40%,#0C4A6E_0%,#083344_75%)]',
-  rail: 'bg-[#062438] border-r border-sky-300/15',
+  rail: 'bg-[var(--stage-rail)] border-r border-[var(--stage-border)]',
   accentText: 'text-[#38BDF8]',
   activeBox: 'border-2 border-[#0EA5E9] bg-[#0EA5E9]/20 shadow-[0_0_10px_rgba(14,165,233,0.45)]',
   activeDot: 'bg-[#38BDF8]',
@@ -463,7 +465,42 @@ const BADGE: Record<AppMode, string> = {
 };
 
 /** Shared surface for the subtitle bar and control dock. */
-const SURFACE = 'bg-[#062438]/85 backdrop-blur-md border border-sky-300/15 rounded-xl';
+const SURFACE = 'bg-[var(--stage-surface)] backdrop-blur-md border border-[var(--stage-border)] rounded-xl';
+
+/** Chrome colours for each app colour mode (read through CSS variables). */
+const STAGE_TOKENS: Record<ColorMode, Record<string, string>> = {
+  dark: {
+    '--stage-bg': 'radial-gradient(120% 90% at 60% 40%, #0C4A6E 0%, #083344 75%)',
+    '--stage-rail': '#062438',
+    '--stage-surface': 'rgba(6, 36, 56, 0.85)',
+    '--stage-border': 'rgba(125, 211, 252, 0.15)',
+    '--stage-ink': '#ffffff',
+    '--stage-muted': 'rgba(255, 255, 255, 0.64)',
+    '--stage-faint': 'rgba(255, 255, 255, 0.42)',
+    '--stage-hover': 'rgba(255, 255, 255, 0.1)',
+    '--stage-chip': 'rgba(255, 255, 255, 0.06)',
+    '--stage-box': 'rgba(255, 255, 255, 0.25)',
+    '--stage-track': 'rgba(255, 255, 255, 0.14)',
+    '--stage-spell': 'rgba(252, 211, 77, 0.9)',
+  },
+  light: {
+    '--stage-bg': 'radial-gradient(120% 90% at 60% 40%, #ffffff 0%, #e3f2fb 75%)',
+    '--stage-rail': '#eef7fc',
+    '--stage-surface': 'rgba(255, 255, 255, 0.88)',
+    '--stage-border': 'rgba(2, 132, 199, 0.2)',
+    '--stage-ink': '#0b2a3f',
+    '--stage-muted': 'rgba(11, 42, 63, 0.68)',
+    '--stage-faint': 'rgba(11, 42, 63, 0.46)',
+    '--stage-hover': 'rgba(2, 132, 199, 0.08)',
+    '--stage-chip': 'rgba(2, 132, 199, 0.05)',
+    '--stage-box': 'rgba(11, 42, 63, 0.28)',
+    '--stage-track': 'rgba(11, 42, 63, 0.14)',
+    '--stage-spell': '#b45309',
+  },
+};
+
+/** Light-mode studio: soft white centre fading to light sky (the dark backdrop comes from the edition style). */
+const LIGHT_BACKDROP = { core: '#FFFFFF', glow: '#EEF8FD', edge: '#CFE8F6' };
 
 const ACCENT = '#38BDF8';
 
@@ -638,16 +675,16 @@ function lipGeometry(upper: boolean): THREE.BufferGeometry {
  * Velvety radial backdrop (core → glow → edge), computed per pixel with a
  * smooth falloff curve and ±1.5-level dither so there is no visible banding.
  */
-function backdropTexture(style: EditionStyle): THREE.CanvasTexture {
+function backdropTexture(colors: { core: string; glow: string; edge: string }): THREE.CanvasTexture {
   const size = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    const core = new THREE.Color(style.backdropCore);
-    const glow = new THREE.Color(style.backdropGlow);
-    const edge = new THREE.Color(style.backdropEdge);
+    const core = new THREE.Color(colors.core);
+    const glow = new THREE.Color(colors.glow);
+    const edge = new THREE.Color(colors.edge);
     const c = new THREE.Color();
     const img = ctx.createImageData(size, size);
     const cx = 0.5;
@@ -1051,6 +1088,7 @@ export default function AslAvatarCanvas({
   loop = false,
   theme = 'dark',
   edition,
+  colorMode = 'dark',
   title,
   className = '',
   showLabel = true,
@@ -1088,7 +1126,7 @@ export default function AslAvatarCanvas({
     setFinished(false);
   }, [sequence, playKey, replayNonce]);
 
-  // Scene setup (rebuilt only when the edition changes).
+  // Scene setup (rebuilt only when the edition or colour mode changes).
   useEffect(() => {
     const container = stageRef.current;
     if (!container) return;
@@ -1107,24 +1145,27 @@ export default function AslAvatarCanvas({
     const style = EDITION_STYLES[resolvedEdition];
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.toneMapping = THREE.NeutralToneMapping; // keeps the palette rich and true
-    renderer.toneMappingExposure = 1.08;
+    const light = colorMode === 'light';
+    renderer.toneMappingExposure = light ? 1.0 : 1.08;
     container.appendChild(renderer.domElement);
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
 
     const scene = new THREE.Scene();
-    const backdrop = backdropTexture(style);
+    const backdrop = backdropTexture(
+      light ? LIGHT_BACKDROP : { core: style.backdropCore, glow: style.backdropGlow, edge: style.backdropEdge },
+    );
     scene.background = backdrop;
     const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 10);
 
-    // Faint ice-blue world-map silhouette, centred behind the hands and lips.
+    // Faint world-map silhouette (ice-blue on dark, cerulean on light), behind the hands and lips.
     const mapTexture = worldMapTexture();
     const mapMat = new THREE.MeshBasicMaterial({
-      color: '#E0F2FE',
+      color: light ? '#0369A1' : '#E0F2FE',
       alphaMap: mapTexture,
       transparent: true,
-      opacity: 0.08,
+      opacity: light ? 0.07 : 0.08,
       depthWrite: false,
       toneMapped: false,
     });
@@ -1172,7 +1213,7 @@ export default function AslAvatarCanvas({
     const materials: THREE.Material[] = [skinMat, dominantSkinMat, nailMat, lipMat, interiorMat, teethMat, cuffMat, pipingMat];
 
     /* ---------- three-point studio lighting ---------- */
-    scene.add(new THREE.HemisphereLight(style.hemiSky, style.hemiGround, 0.6)); // soft ambient fill
+    scene.add(new THREE.HemisphereLight(style.hemiSky, light ? '#cfe8f6' : style.hemiGround, 0.6)); // soft ambient fill
     const key = new THREE.DirectionalLight(style.key, 2.4); // subtle warm key, high front-right
     key.position.set(1.3, 1.8, 2.3);
     const rimA = new THREE.DirectionalLight(style.rimA, 2.6); // cool rim, carves finger silhouettes
@@ -1469,7 +1510,7 @@ export default function AslAvatarCanvas({
       renderer.domElement.remove();
       activeRef.current = -1;
     };
-  }, [resolvedEdition]);
+  }, [resolvedEdition, colorMode]);
 
   /* ---------- chrome state ---------- */
   const items = sequence.items;
@@ -1502,13 +1543,14 @@ export default function AslAvatarCanvas({
 
   return (
     <div
-      className={`isolate z-10 grid grid-cols-[4rem_minmax(0,1fr)] overflow-hidden font-sans text-white ${chrome.root} ${
+      style={{ ...STAGE_TOKENS[colorMode], background: 'var(--stage-bg)' } as CSSProperties}
+      className={`isolate z-10 grid grid-cols-[4rem_minmax(0,1fr)] overflow-hidden font-sans text-[var(--stage-ink)] ${
         className || 'relative h-full min-h-[18rem] w-full'
       }`}
     >
       {/* Left checklist rail: label pinned top, checklist, progress pinned bottom */}
       <aside aria-label="Sign progress" className={`flex min-h-0 w-16 flex-col ${chrome.rail}`}>
-        <p className="shrink-0 pb-2 pt-3 text-center text-[10px] font-semibold uppercase tracking-widest text-white/50">Signs</p>
+        <p className="shrink-0 pb-2 pt-3 text-center text-[10px] font-semibold uppercase tracking-widest text-[var(--stage-muted)]">Signs</p>
         <ol ref={railRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto px-2 pb-2 [scrollbar-width:none]">
           {items.map((it, i) => {
             const done = i < completedCount;
@@ -1527,7 +1569,7 @@ export default function AslAvatarCanvas({
                       ? 'border border-[#10B981] bg-[#10B981] text-white'
                       : current
                         ? chrome.activeBox
-                        : 'border border-white/25 bg-white/[0.03]'
+                        : 'border border-[var(--stage-box)] bg-[var(--stage-chip)]'
                   }`}
                 >
                   {done && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
@@ -1541,7 +1583,7 @@ export default function AslAvatarCanvas({
             );
           })}
         </ol>
-        <p className="shrink-0 border-t border-white/[0.06] py-2 text-center font-mono text-[11px] font-semibold tabular-nums text-white/60">
+        <p className="shrink-0 border-t border-[var(--stage-border)] py-2 text-center font-mono text-[11px] font-semibold tabular-nums text-[var(--stage-muted)]">
           {completedCount}/{items.length}
         </p>
       </aside>
@@ -1551,7 +1593,7 @@ export default function AslAvatarCanvas({
         <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 pb-2 pt-2.5">
           <h2
             title={stageTitle}
-            className={`min-w-0 flex-1 basis-24 truncate text-sm font-semibold leading-tight tracking-tight text-white ${title ? '' : 'capitalize'}`}
+            className={`min-w-0 flex-1 basis-24 truncate text-sm font-semibold leading-tight tracking-tight text-[var(--stage-ink)] ${title ? '' : 'capitalize'}`}
           >
             {stageTitle}
           </h2>
@@ -1559,7 +1601,7 @@ export default function AslAvatarCanvas({
             <div
               role="radiogroup"
               aria-label="Translation view"
-              className="flex rounded-lg border border-white/10 bg-white/[0.06] p-0.5 backdrop-blur-md"
+              className="flex rounded-lg border border-[var(--stage-border)] bg-[var(--stage-chip)] p-0.5 backdrop-blur-md"
             >
               {VIEW_MODES.map((m) => {
                 const selected = m.value === viewMode;
@@ -1570,8 +1612,8 @@ export default function AslAvatarCanvas({
                     role="radio"
                     aria-checked={selected}
                     onClick={() => setViewMode(m.value)}
-                    className={`whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/70 ${
-                      selected ? chrome.segmentActive : 'text-white/65 hover:bg-white/10 hover:text-white'
+                    className={`whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0EA5E9] ${
+                      selected ? chrome.segmentActive : 'text-[var(--stage-muted)] hover:bg-[var(--stage-hover)] hover:text-[var(--stage-ink)]'
                     }`}
                   >
                     {m.label}
@@ -1596,7 +1638,7 @@ export default function AslAvatarCanvas({
             className="absolute inset-0"
           />
           {webglError && (
-            <p className="absolute inset-0 grid place-items-center px-6 text-center text-xs font-medium text-white/70">
+            <p className="absolute inset-0 grid place-items-center px-6 text-center text-xs font-medium text-[var(--stage-muted)]">
               The 3D stage needs WebGL. Subtitles and fingerspelling still work.
             </p>
           )}
@@ -1613,21 +1655,21 @@ export default function AslAvatarCanvas({
             >
               {activeItem && !finished ? (
                 <>
-                  {prevItem && <span className="hidden truncate text-white/40 sm:inline">{prevItem.word}</span>}
+                  {prevItem && <span className="hidden truncate text-[var(--stage-faint)] sm:inline">{prevItem.word}</span>}
                   <mark className={`truncate rounded-full px-3 py-0.5 font-bold transition-shadow ${chrome.mark}`}>
                     {activeItem.fingerspelled ? activeItem.spelling?.split('').join('-') || activeItem.token : activeItem.word}
                   </mark>
                   {activeItem.fingerspelled && (
-                    <span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-amber-300/90">fingerspell</span>
+                    <span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-[var(--stage-spell)]">fingerspell</span>
                   )}
-                  {nextItem && <span className="hidden truncate text-white/40 sm:inline">{nextItem.word}</span>}
+                  {nextItem && <span className="hidden truncate text-[var(--stage-faint)] sm:inline">{nextItem.word}</span>}
                 </>
               ) : finished ? (
-                <span className="flex items-center gap-1.5 text-white/80">
+                <span className="flex items-center gap-1.5 text-[var(--stage-muted)]">
                   <Check className="h-4 w-4 text-[#10B981]" strokeWidth={3} /> Phrase complete
                 </span>
               ) : (
-                <span className="font-medium text-white/50">{items.length > 0 ? 'Get ready…' : 'Waiting for signs'}</span>
+                <span className="font-medium text-[var(--stage-muted)]">{items.length > 0 ? 'Get ready…' : 'Waiting for signs'}</span>
               )}
             </p>
           </div>
@@ -1636,7 +1678,7 @@ export default function AslAvatarCanvas({
         {/* Bottom control dock */}
         {showControls && (
           <div className={`m-2 flex shrink-0 items-center gap-3 px-3 py-2 ${SURFACE}`}>
-            <label htmlFor={speedId} className="text-xs font-semibold text-white/75">
+            <label htmlFor={speedId} className="text-xs font-semibold text-[var(--stage-muted)]">
               Speed
             </label>
             <input
@@ -1648,8 +1690,8 @@ export default function AslAvatarCanvas({
               value={speedChoice}
               aria-valuetext={`${speedChoice.toFixed(2)} times normal speed`}
               onChange={(e) => setSpeedChoice(e.currentTarget.valueAsNumber)}
-              style={{ background: `linear-gradient(to right, ${accent} ${sliderPct}%, rgba(255,255,255,0.14) ${sliderPct}%)` }}
-              className={`h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-white/50 [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:shadow-[0_0_0_3px_rgba(255,255,255,0.12)] [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:shadow-[0_0_0_3px_rgba(255,255,255,0.12)] ${chrome.thumb}`}
+              style={{ background: `linear-gradient(to right, ${accent} ${sliderPct}%, var(--stage-track) ${sliderPct}%)` }}
+              className={`h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#0EA5E9]/60 [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:shadow-[0_0_0_3px_rgba(255,255,255,0.12)] [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:shadow-[0_0_0_3px_rgba(255,255,255,0.12)] ${chrome.thumb}`}
             />
             <output htmlFor={speedId} className={`w-11 text-right font-mono text-xs font-bold tabular-nums ${chrome.accentText}`}>
               {speedChoice.toFixed(2)}×
@@ -1660,7 +1702,7 @@ export default function AslAvatarCanvas({
               disabled={items.length === 0}
               aria-label="Replay phrase"
               title="Replay phrase"
-              className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/[0.08] text-white/80 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/60 disabled:cursor-not-allowed disabled:opacity-40"
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--stage-chip)] text-[var(--stage-muted)] transition-colors hover:bg-[var(--stage-hover)] hover:text-[var(--stage-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0EA5E9] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <RotateCcw className="h-3.5 w-3.5" strokeWidth={2} />
             </button>
