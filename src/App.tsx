@@ -209,6 +209,62 @@ export default function App() {
     />
   );
 
+  const translationControls = (
+    <div
+      className={`flex flex-col gap-3 rounded-2xl p-3 ${
+        corporate ? 'bg-white/[0.03] ring-1 ring-white/5 xl:flex-row xl:items-center' : 'bg-[#F8F6FF] ring-1 ring-[#C3B5FF]'
+      }`}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <span
+          className={`flex items-center gap-1 text-[11px] font-bold uppercase tracking-widest ${
+            corporate ? 'text-indigo-300' : 'text-violet-500'
+          }`}
+        >
+          <Zap className="h-3.5 w-3.5" /> 1-click demo
+        </span>
+        {getDemoSentences(state.mode).map((demo) => (
+          <button
+            key={demo.id}
+            type="button"
+            onClick={() => runDemo(demo)}
+            title={demo.transcript}
+            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              corporate
+                ? 'bg-white/5 text-slate-200 ring-1 ring-white/10 hover:bg-white/10'
+                : 'bg-violet-100 text-violet-700 hover:bg-violet-200'
+            }`}
+          >
+            {demo.label}
+          </button>
+        ))}
+      </div>
+
+      <form onSubmit={submitTyped} className="flex flex-1 items-center gap-2">
+        <input
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+          placeholder={corporate ? '…or type what was said in the meeting' : '…or type a sentence or lesson line'}
+          className={`min-w-0 flex-1 rounded-lg px-3 py-2 text-sm outline-none ring-1 transition focus:ring-2 ${
+            corporate
+              ? 'bg-black/30 text-slate-100 ring-white/10 placeholder:text-slate-500 focus:ring-indigo-400'
+              : 'bg-white text-slate-800 ring-black/10 placeholder:text-slate-400 focus:ring-violet-400'
+          }`}
+        />
+        <button
+          type="submit"
+          disabled={isTranslating}
+          className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-white transition disabled:opacity-60 ${
+            corporate ? 'bg-indigo-500 hover:bg-indigo-400' : 'bg-violet-500 hover:bg-violet-600'
+          }`}
+        >
+          {isTranslating ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          Translate
+        </button>
+      </form>
+    </div>
+  );
+
   /* ---------------- render ---------------- */
 
   return (
@@ -216,100 +272,47 @@ export default function App() {
       className={`min-h-full transition-colors duration-500 ${
         corporate
           ? 'bg-[radial-gradient(ellipse_at_top,_#1e1b4b_0%,_#0b0d12_60%)] text-slate-100'
-          : 'bg-gradient-to-br from-amber-50 via-pink-50 to-sky-100 text-slate-800'
+          : 'bg-[#fafafa] text-slate-800'
       }`}
     >
-      <div className="mx-auto flex max-w-[90rem] flex-col gap-6 px-4 py-5 sm:px-6">
-        {/* Header */}
-        <header className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div
-              className={`flex h-10 w-10 items-center justify-center rounded-xl shadow-lg ${
-                corporate ? 'bg-gradient-to-br from-indigo-500 to-sky-500' : 'bg-gradient-to-br from-violet-500 to-fuchsia-500'
-              }`}
-            >
-              <Hand className="h-5 w-5 text-white" />
-            </div>
-            <div className="leading-tight">
-              <h1 className="text-lg font-extrabold tracking-tight">Voice OS</h1>
-              <p className={`text-xs ${corporate ? 'text-slate-400' : 'text-slate-500'}`}>
-                {corporate
-                  ? 'ASL-first live translation for Zoom, Teams, Meet, Slack & boardrooms'
-                  : 'Say it, see it, sign it: for kids and classrooms'}
-              </p>
-            </div>
-          </div>
-
-          <EditionSwitcher edition={state.mode} onChange={handleEditionChange} />
-
-          <AudioSourcePicker
-            source={state.audioSource}
-            onSourceChange={handleSourceChange}
-            isListening={state.isListening}
-            onToggleListening={toggleListening}
-            audioLevel={speech.audioLevel}
-            error={speech.error}
-            allowTabCapture={corporate && state.meetingPlatform !== 'boardroom'}
-            tabLabel={`Share ${platformInfo.shortLabel} Tab`}
-            micLabel={corporate && state.meetingPlatform === 'boardroom' ? 'Boardroom Mic' : 'Microphone'}
-            variant={corporate ? 'dark' : 'light'}
-          />
-        </header>
-
-        {/* Demo + manual input bar */}
-        <div
-          className={`flex flex-col gap-3 rounded-2xl p-3 xl:flex-row xl:items-center ${
-            corporate ? 'bg-white/[0.03] ring-1 ring-white/5' : 'bg-white/70 shadow-sm ring-1 ring-black/5'
-          }`}
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`flex items-center gap-1 text-[11px] font-bold uppercase tracking-widest ${
-                corporate ? 'text-indigo-300' : 'text-violet-500'
-              }`}
-            >
-              <Zap className="h-3.5 w-3.5" /> 1-click demo
-            </span>
-            {getDemoSentences(state.mode).map((demo) => (
-              <button
-                key={demo.id}
-                type="button"
-                onClick={() => runDemo(demo)}
-                title={demo.transcript}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  corporate
-                    ? 'bg-white/5 text-slate-200 ring-1 ring-white/10 hover:bg-white/10'
-                    : 'bg-violet-100 text-violet-700 hover:bg-violet-200'
+      <div className={corporate ? 'mx-auto flex max-w-[90rem] flex-col gap-6 px-4 py-5 sm:px-6' : 'mx-auto max-w-[865px]'}>
+        {corporate && (
+          <header className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div
+                className={`flex h-10 w-10 items-center justify-center rounded-xl shadow-lg ${
+                  corporate ? 'bg-gradient-to-br from-indigo-500 to-sky-500' : 'bg-gradient-to-br from-violet-500 to-fuchsia-500'
                 }`}
               >
-                {demo.label}
-              </button>
-            ))}
-          </div>
+                <Hand className="h-5 w-5 text-white" />
+              </div>
+              <div className="leading-tight">
+                <h1 className="text-lg font-extrabold tracking-tight">Voice OS</h1>
+                <p className={`text-xs ${corporate ? 'text-slate-400' : 'text-slate-500'}`}>
+                  {corporate
+                    ? 'ASL-first live translation for Zoom, Teams, Meet, Slack & boardrooms'
+                    : 'Say it, see it, sign it: for kids and classrooms'}
+                </p>
+              </div>
+            </div>
 
-          <form onSubmit={submitTyped} className="flex flex-1 items-center gap-2">
-            <input
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              placeholder={corporate ? '…or type what was said in the meeting' : '…or type a sentence or lesson line'}
-              className={`min-w-0 flex-1 rounded-lg px-3 py-2 text-sm outline-none ring-1 transition focus:ring-2 ${
-                corporate
-                  ? 'bg-black/30 text-slate-100 ring-white/10 placeholder:text-slate-500 focus:ring-indigo-400'
-                  : 'bg-white text-slate-800 ring-black/10 placeholder:text-slate-400 focus:ring-violet-400'
-              }`}
+            <EditionSwitcher edition={state.mode} onChange={handleEditionChange} />
+
+            <AudioSourcePicker
+              source={state.audioSource}
+              onSourceChange={handleSourceChange}
+              isListening={state.isListening}
+              onToggleListening={toggleListening}
+              audioLevel={speech.audioLevel}
+              error={speech.error}
+              allowTabCapture={corporate && state.meetingPlatform !== 'boardroom'}
+              tabLabel={`Share ${platformInfo.shortLabel} Tab`}
+              micLabel={corporate && state.meetingPlatform === 'boardroom' ? 'Boardroom Mic' : 'Microphone'}
+              variant={corporate ? 'dark' : 'light'}
             />
-            <button
-              type="submit"
-              disabled={isTranslating}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-white transition disabled:opacity-60 ${
-                corporate ? 'bg-indigo-500 hover:bg-indigo-400' : 'bg-violet-500 hover:bg-violet-600'
-              }`}
-            >
-              {isTranslating ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-              Translate
-            </button>
-          </form>
-        </div>
+          </header>
+        )}
+        {corporate && translationControls}
 
         {/* Edition content */}
         {corporate ? (
@@ -340,7 +343,7 @@ export default function App() {
             />
           </main>
         ) : (
-          <main className="flex flex-col gap-6">
+          <main>
             <EducationKidsStage
               glossTokens={state.aslGlossTokens}
               rawTranscript={state.rawTranscript}
@@ -352,27 +355,45 @@ export default function App() {
               onLearnerLevelChange={handleLearnerLevelChange}
               speakerName={speakerName}
               onReplay={() => setPlayKey((k) => k + 1)}
+              onToggleListening={toggleListening}
+              isListening={speech.isListening}
+              listeningError={speech.error}
+              onExitEducation={() => handleEditionChange('corporate')}
+              onPlayExample={(transcript, glossTokens) => runDemo({
+                id: 'education-example',
+                mode: 'education',
+                speaker: 'Kid',
+                label: transcript,
+                transcript,
+                result: { glossTokens, facialCue: 'neutral', emotionTag: 'CALM', kidVisualPrompt: '' },
+              })}
+              lessonOptions={translationControls}
             />
 
-            {state.aslGlossTokens.length > 0 && (
-              <div className={`flex flex-wrap items-center justify-center gap-2 ${state.learnerLevel === 'classroom' ? 'font-sans' : 'font-kids'}`}>
-                <span className="text-sm font-extrabold text-slate-500">Practise a word:</span>
-                {state.aslGlossTokens.map((t, i) => (
-                  <button
-                    key={`${t}-${i}`}
-                    type="button"
-                    onClick={() => setPracticePick(t)}
-                    className={`rounded-full px-3 py-1 text-sm font-extrabold transition ${
-                      t === practiceTarget ? 'bg-violet-500 text-white' : 'bg-white text-violet-600 shadow-sm hover:bg-violet-50'
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
-            )}
+            <details className="px-4 py-2 text-sm text-[#5356AD]">
+              <summary className="w-fit cursor-pointer font-bold">Sign practice</summary>
+              <div className="mt-3 grid gap-3">
+                {state.aslGlossTokens.length > 0 && (
+                  <div className={`flex flex-wrap items-center justify-center gap-2 ${state.learnerLevel === 'classroom' ? 'font-sans' : 'font-kids'}`}>
+                    <span className="text-sm font-extrabold text-slate-500">Practise a word:</span>
+                    {state.aslGlossTokens.map((t, i) => (
+                      <button
+                        key={`${t}-${i}`}
+                        type="button"
+                        onClick={() => setPracticePick(t)}
+                        className={`rounded-full px-3 py-1 text-sm font-extrabold transition ${
+                          t === practiceTarget ? 'bg-violet-500 text-white' : 'bg-white text-violet-600 shadow-sm hover:bg-violet-50'
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
-            <PracticeMirror targetGloss={practiceTarget} level={state.learnerLevel} />
+                <PracticeMirror targetGloss={practiceTarget} level={state.learnerLevel} />
+              </div>
+            </details>
           </main>
         )}
 

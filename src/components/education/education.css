@@ -1,0 +1,335 @@
+@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500&family=Fuzzy+Bubbles:wght@700&family=Raleway:wght@400;500;600;700;800&display=swap');
+
+.education-stage {
+  --edu-primary: #5356ad;
+  --edu-ink: #27253c;
+  --edu-paper: #fff;
+  --edu-title-font: Fredoka, ui-rounded, system-ui, sans-serif;
+  --edu-card-font: "Fuzzy Bubbles", ui-rounded, system-ui, sans-serif;
+  --edu-body-font: Raleway, ui-rounded, system-ui, sans-serif;
+  display: grid;
+  grid-template-columns: 113px minmax(0, 1fr);
+  align-items: start;
+  gap: 22px;
+  width: 100%;
+  max-width: 865px;
+  margin-inline: auto;
+  padding: 2px 18px 12px 10px;
+  border-radius: 18px;
+  background: #f8f6ff;
+  color: var(--edu-ink);
+  font-family: var(--edu-body-font);
+}
+
+.education-stage :focus-visible,
+.education-toggle:focus-within {
+  outline: 2px solid var(--edu-primary);
+  outline-offset: 3px;
+}
+
+.education-sidebar {
+  padding: 15px 14px 5px;
+  border-radius: 10px;
+  background: var(--edu-paper);
+}
+
+.education-brand {
+  padding-block: 10px;
+  color: var(--edu-primary);
+  font-family: var(--edu-title-font);
+  text-align: center;
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.education-editions {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #e2e0e6;
+}
+
+.education-editions button {
+  padding: 9px;
+  border-radius: 10px;
+  color: #55536a;
+  font-size: 15px;
+  text-align: left;
+}
+
+.education-editions button:not([aria-current]) {
+  padding-inline: 0;
+}
+
+.education-editions button[aria-current] {
+  border: 1px solid var(--edu-primary);
+  border-radius: 0;
+  background: #e8e1fb;
+  color: var(--edu-primary);
+  font-weight: 800;
+}
+
+.education-tools-button {
+  width: 100%;
+  margin-block: 28px 9px;
+  max-width: 68px;
+  color: #595959;
+  font-size: 15px;
+  line-height: 21px;
+  text-align: left;
+}
+
+.education-toggle {
+  display: flex;
+  min-height: 47px;
+  align-items: center;
+  gap: 5px;
+  border-radius: 4px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.education-toggle input {
+  display: grid;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  place-content: center;
+  appearance: none;
+  border: 1px solid var(--edu-primary);
+  border-radius: 0;
+  background: var(--edu-paper);
+  cursor: pointer;
+}
+
+.education-toggle input:checked {
+  background: var(--edu-primary);
+}
+
+.education-toggle input:checked::before {
+  width: 4px;
+  height: 8px;
+  margin-top: -2px;
+  transform: rotate(45deg);
+  border: solid white;
+  border-width: 0 2px 2px 0;
+  content: '';
+}
+
+@media (forced-colors: active) {
+  .education-toggle input {
+    appearance: auto;
+  }
+
+  .education-toggle input:checked::before {
+    content: none;
+  }
+}
+
+.education-lesson {
+  display: grid;
+  min-width: 0;
+  gap: 13px;
+  margin-inline-start: -11px;
+  padding-top: 10px;
+  padding-inline-start: 10px;
+  border-inline-start: 1px solid #c3b5ff;
+}
+
+.education-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.education-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 9px;
+  text-align: center;
+}
+
+.education-card[aria-current] {
+  outline: 3px solid var(--edu-primary);
+  outline-offset: -3px;
+}
+
+.education-sign {
+  position: relative;
+  display: grid;
+  width: 100%;
+  aspect-ratio: 210 / 262;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--edu-paper);
+  color: var(--edu-primary);
+}
+
+.education-card[aria-current] .education-sign {
+  width: calc(100% - 6px);
+  margin-block: 3px;
+}
+
+.education-card h3 {
+  font-family: var(--edu-card-font);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 33px;
+}
+
+.education-picture {
+  display: grid;
+  min-height: 35px;
+  place-items: center;
+  font-size: 25px;
+  line-height: 35px;
+}
+
+.education-person {
+  filter: grayscale(1) brightness(.67) sepia(1) hue-rotate(220deg) saturate(3);
+}
+
+.education-mouth-panel {
+  padding: 22px 16px 14px;
+  border-radius: 11px;
+  background: var(--edu-paper);
+  text-align: center;
+}
+
+.education-mouth-area {
+  position: relative;
+  min-height: 74px;
+}
+
+.education-lips {
+  position: relative;
+  top: 6px;
+  width: 118px;
+  height: 50px;
+  margin-inline: auto;
+  background: #db7a91;
+  clip-path: path('M 0 20 C 22 0 40 -6 59 7 C 78 -6 96 0 118 20 C 94 43 77 50 59 50 C 41 50 24 43 0 20 Z');
+}
+
+.education-lips::before,
+.education-lips span {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.education-lips::before {
+  background: #532337;
+  clip-path: path('M 2 20 Q 59 7 116 20 Q 59 52 2 20 Z');
+}
+
+.education-lips span {
+  background: #fff8ec;
+  clip-path: path('M 14 18 Q 59 10 104 18 L 96 25 Q 59 29 22 25 Z');
+}
+
+.education-caption {
+  overflow-wrap: anywhere;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 38px;
+}
+
+.education-caption mark {
+  display: inline-block;
+  padding-inline: 5px;
+  border-radius: 8px;
+  background: #c3b5ff;
+  color: inherit;
+}
+
+.education-actions {
+  display: flex;
+  justify-content: center;
+  gap: 9px;
+}
+
+.education-actions button {
+  display: grid;
+  width: 51px;
+  height: 51px;
+  place-items: center;
+  border: 1px solid #ded7f1;
+  border-radius: 4px;
+  color: var(--edu-primary);
+}
+
+.education-actions button[aria-pressed] {
+  border-color: var(--edu-primary);
+  background: var(--edu-primary);
+  color: white;
+}
+
+.education-actions button:disabled {
+  opacity: .5;
+}
+
+.education-options {
+  color: var(--edu-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.education-options summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+@media (max-width: 550px) {
+  .education-stage {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .education-sidebar {
+    padding-block: 6px;
+  }
+
+  .education-lesson {
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+    border-inline-start: 0;
+    border-block-start: 1px solid #c3b5ff;
+  }
+
+  .education-editions {
+    display: flex;
+    padding-bottom: 5px;
+  }
+
+  .education-editions button:not([aria-current]) {
+    padding-inline: 9px;
+  }
+
+  .education-tools-button {
+    max-width: none;
+    margin-block: 8px;
+  }
+
+  .education-sidebar fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 12px;
+  }
+
+  .education-toggle {
+    min-height: 34px;
+  }
+
+  .education-cards {
+    gap: 6px;
+  }
+}
