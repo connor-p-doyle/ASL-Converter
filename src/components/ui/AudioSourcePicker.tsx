@@ -1,8 +1,9 @@
 /**
- * PERSON 1 — Mic vs. "Share Meeting Tab" toggle + start/stop + level meter.
- * Works for any browser meeting (Zoom, Teams, Meet, Slack Huddles) or a room mic.
+ * PERSON 1 — Two-mode audio picker: Online Meeting (tab capture) or Mic.
+ * The Listen/Stop button is rendered separately in the workspace hero area;
+ * this component only handles the source toggle + error display.
  */
-import { Mic, MonitorUp, Square, Radio } from 'lucide-react';
+import { Mic, MonitorUp } from 'lucide-react';
 import type { AudioSource } from '../../types/voiceOs';
 
 interface AudioSourcePickerProps {
@@ -14,9 +15,7 @@ interface AudioSourcePickerProps {
   error?: string | null;
   /** Education Edition hides the tab-capture option. */
   allowTabCapture?: boolean;
-  /** e.g. "Share Teams Tab". */
   tabLabel?: string;
-  /** e.g. "Boardroom Mic". */
   micLabel?: string;
   variant?: 'dark' | 'light';
 }
@@ -25,80 +24,64 @@ export default function AudioSourcePicker({
   source,
   onSourceChange,
   isListening,
-  onToggleListening,
-  audioLevel = 0,
   error,
   allowTabCapture = true,
-  tabLabel = 'Share Meeting Tab',
-  micLabel = 'Microphone',
-  variant = 'dark',
+  variant = 'light',
 }: AudioSourcePickerProps) {
+  if (!allowTabCapture) return null;
+
   const dark = variant === 'dark';
-  const options: Array<{ value: AudioSource; label: string; Icon: typeof Mic }> = [
-    { value: 'mic', label: micLabel, Icon: Mic },
-    ...(allowTabCapture ? [{ value: 'meeting_tab' as const, label: tabLabel, Icon: MonitorUp }] : []),
+  const options: Array<{ value: AudioSource; label: string; hint: string; Icon: typeof Mic }> = [
+    {
+      value: 'meeting_tab',
+      label: 'Online Meeting',
+      hint: 'Zoom, Teams, Meet, Slack — share the browser tab with audio on',
+      Icon: MonitorUp,
+    },
+    {
+      value: 'mic',
+      label: 'Microphone',
+      hint: 'In-person or boardroom — uses your laptop or room mic directly',
+      Icon: Mic,
+    },
   ];
 
   return (
-    <div className="flex flex-col items-end gap-1">
-      <div className="flex items-center gap-2">
-        <div
-          role="radiogroup"
-          aria-label="Audio source"
-          className={`flex rounded-xl p-1 ${dark ? 'bg-white/5 ring-1 ring-white/10' : 'bg-white ring-1 ring-black/5 shadow-sm'}`}
-        >
-          {options.map(({ value, label, Icon }) => {
-            const active = source === value;
-            return (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                disabled={isListening}
-                onClick={() => onSourceChange(value)}
-                title={label}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed ${
-                  active
-                    ? dark
-                      ? 'bg-indigo-500 text-white shadow'
-                      : 'bg-violet-500 text-white shadow'
-                    : dark
-                      ? 'text-slate-300 hover:bg-white/10 disabled:opacity-50'
-                      : 'text-slate-600 hover:bg-slate-100 disabled:opacity-50'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <button
-          type="button"
-          onClick={onToggleListening}
-          className={`relative flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
-            isListening
-              ? 'bg-rose-500 text-white hover:bg-rose-600'
-              : dark
-                ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
-                : 'bg-emerald-400 text-emerald-950 hover:bg-emerald-300'
-          }`}
-        >
-          {isListening ? <Square className="h-4 w-4" /> : <Radio className="h-4 w-4" />}
-          {isListening ? 'Stop' : 'Listen'}
-          {isListening && (
-            <span
-              aria-hidden
-              className="absolute inset-x-2 bottom-1 h-0.5 origin-left rounded bg-white/80 transition-transform"
-              style={{ transform: `scaleX(${Math.max(0.05, audioLevel)})` }}
-            />
-          )}
-        </button>
+    <div className="flex flex-col gap-1">
+      <div
+        role="radiogroup"
+        aria-label="Audio source"
+        className={`inline-flex rounded-xl border p-1 ${
+          dark ? 'border-slate-700 bg-slate-900' : 'border-[#DED7F1] bg-white'
+        }`}
+      >
+        {options.map(({ value, label, hint, Icon }) => {
+          const active = source === value;
+          return (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              disabled={isListening}
+              onClick={() => onSourceChange(value)}
+              title={hint}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                active
+                  ? 'bg-[#5356AD] text-white'
+                  : dark
+                    ? 'text-slate-300 hover:bg-slate-800'
+                    : 'text-[#55536A] hover:bg-[#F3F0FF] hover:text-[#27253C]'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {label}
+            </button>
+          );
+        })}
       </div>
       {error && (
-        <p className={`max-w-sm text-right text-xs ${dark ? 'text-amber-300' : 'text-amber-700'}`}>{error}</p>
+        <p className={`text-xs font-medium ${dark ? 'text-amber-300' : 'text-rose-700'}`}>{error}</p>
       )}
     </div>
   );

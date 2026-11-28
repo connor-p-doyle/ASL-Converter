@@ -1,8 +1,8 @@
 /**
- * PERSON 3 — Meeting platforms supported by the Corporate Edition.
+ * PERSON 3 — Meeting platforms supported by Corporate mode.
  *
  * Browser meetings are captured with tab sharing (getDisplayMedia + "Share tab
- * audio"); an in-person boardroom uses the room / laptop microphone.
+ * audio"); an in-person meeting uses the room / laptop microphone.
  */
 import type { AudioSource, MeetingPlatform } from '../types/voiceOs';
 
@@ -11,7 +11,7 @@ export interface MeetingPlatformInfo {
   label: string;
   shortLabel: string;
   defaultSource: AudioSource;
-  /** One-line setup hint shown in the workspace. */
+  /** Plain-language setup step shown in the workspace. */
   captureHint: string;
 }
 
@@ -21,35 +21,35 @@ export const MEETING_PLATFORMS: MeetingPlatformInfo[] = [
     label: 'Zoom',
     shortLabel: 'Zoom',
     defaultSource: 'meeting_tab',
-    captureHint: 'Join from app.zoom.us in Chrome, then share that tab with "Share tab audio" on.',
+    captureHint: 'Open Zoom in Chrome, click Listen above, and pick your Zoom tab with "Share tab audio" on.',
   },
   {
     id: 'teams',
-    label: 'Microsoft Teams',
+    label: 'Teams',
     shortLabel: 'Teams',
     defaultSource: 'meeting_tab',
-    captureHint: 'Open the call at teams.microsoft.com in Chrome or Edge, then share that tab with audio.',
+    captureHint: 'Open Teams in Chrome or Edge, click Listen above, and pick your Teams tab with audio shared.',
   },
   {
     id: 'meet',
-    label: 'Google Meet',
+    label: 'Meet',
     shortLabel: 'Meet',
     defaultSource: 'meeting_tab',
-    captureHint: 'Share the meet.google.com tab and tick "Share tab audio".',
+    captureHint: 'Open Google Meet in Chrome, click Listen above, and pick your Meet tab with "Share tab audio" on.',
   },
   {
     id: 'slack',
-    label: 'Slack Huddles',
+    label: 'Slack',
     shortLabel: 'Slack',
     defaultSource: 'meeting_tab',
-    captureHint: 'Run the huddle in app.slack.com, then share that tab with audio.',
+    captureHint: 'Open your Slack huddle in Chrome, click Listen above, and pick that tab with audio shared.',
   },
   {
     id: 'boardroom',
-    label: 'Boardroom Mic',
-    shortLabel: 'Boardroom',
+    label: 'Mic',
+    shortLabel: 'Mic',
     defaultSource: 'mic',
-    captureHint: 'In-person meeting: uses the room or laptop microphone, no screen share needed.',
+    captureHint: 'In-person meeting: listens straight from your room or laptop microphone.',
   },
 ];
 

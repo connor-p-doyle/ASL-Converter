@@ -1,19 +1,15 @@
 /**
- * PERSON 3 — Corporate Edition workspace.
+ * PERSON 3 — Corporate workspace for sona.
  *
- * Works with any meeting platform: Zoom, Microsoft Teams, Google Meet,
- * Slack Huddles (shared browser tab), or a live boardroom microphone.
- *
- * Layout: signer viewport (slot) | speaker + ASL gloss track + captions | action items.
- * The avatar and fingerspell card are passed in as slots so this file never
- * needs to import Person 2's components.
+ * The Listen button is the hero action — large, centered, and always visible.
+ * Platform picker is replaced by a simple two-mode audio source toggle (Online/Mic)
+ * passed in from the parent. No gradients, no clutter.
  */
 import { useState, type ReactNode } from 'react';
-import { Captions, Headphones, Maximize2, Minimize2, Monitor, Presentation, Users, Video } from 'lucide-react';
-import type { ActionItem, EmotionTag, FacialCue, MeetingPlatform } from '../../types/voiceOs';
-import { MEETING_PLATFORMS, getPlatform } from '../../data/meetingPlatforms';
+import { Captions, Radio, Square } from 'lucide-react';
+import type { ActionItem, AudioSource, EmotionTag, FacialCue, MeetingPlatform } from '../../types/voiceOs';
+import { getPlatform } from '../../data/meetingPlatforms';
 import SpeakerToneBadge from './SpeakerToneBadge';
-import ActionItemsCard from './ActionItemsCard';
 
 interface CorporateWorkspaceProps {
   speakerName: string;
@@ -21,13 +17,16 @@ interface CorporateWorkspaceProps {
   onPlatformChange: (platform: MeetingPlatform) => void;
   glossTokens: string[];
   activeTokenIndex: number;
-  /** Tokens the avatar fingerspells (no library sign), shown with a dotted underline. */
   fingerspelledTokens?: ReadonlySet<string>;
   rawTranscript: string;
   interimTranscript?: string;
   emotionTag: EmotionTag;
   facialCue: FacialCue;
   isListening: boolean;
+  audioSource: AudioSource;
+  audioLevel: number;
+  onToggleListening: () => void;
+  listeningError?: string | null;
   signerViewport: ReactNode;
   fingerspellSlot?: ReactNode;
   engineLabel?: string;
@@ -37,185 +36,184 @@ interface CorporateWorkspaceProps {
   onClearActionItems: () => void;
 }
 
-const PLATFORM_ICONS: Record<MeetingPlatform, typeof Video> = {
-  zoom: Video,
-  teams: Users,
-  meet: Monitor,
-  slack: Headphones,
-  boardroom: Presentation,
-};
-
-const FACIAL_CUE_LABEL: Record<FacialCue, string> = {
-  neutral: 'Neutral face',
-  eyebrows_up: 'Brows raised · yes/no question',
-  eyebrows_furrowed: 'Brows furrowed · WH-question / intensity',
-};
-
 export default function CorporateWorkspace({
   speakerName,
   platform,
-  onPlatformChange,
   glossTokens,
   activeTokenIndex,
   fingerspelledTokens,
   rawTranscript,
   interimTranscript = '',
   emotionTag,
-  facialCue,
   isListening,
+  audioSource,
+  audioLevel,
+  onToggleListening,
+  listeningError,
   signerViewport,
   fingerspellSlot,
-  engineLabel,
-  actionItems,
-  onToggleActionItem,
-  onRemoveActionItem,
-  onClearActionItems,
 }: CorporateWorkspaceProps) {
   const [showCaptions, setShowCaptions] = useState(true);
-  const [compact, setCompact] = useState(false);
   const platformInfo = getPlatform(platform);
+  const sourceHint =
+    audioSource === 'mic'
+      ? 'Using your microphone — speak near your laptop or room mic'
+      : `Share your ${platformInfo.label} browser tab with "Share tab audio" ticked`;
+  const hasContent = glossTokens.length > 0 || Boolean(rawTranscript) || Boolean(interimTranscript);
+  const hasFingerspelled = Boolean(fingerspelledTokens && fingerspelledTokens.size > 0);
 
   return (
-    <section className="overflow-hidden rounded-3xl bg-slate-950/90 shadow-2xl ring-1 ring-white/10 backdrop-blur-xl">
-      {/* Title bar */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 px-5 py-3">
+    <section className="overflow-hidden rounded-2xl border border-[#DED7F1] bg-white text-[#27253C]">
+
+      {/* ── Thin top bar: speaker badge + CC toggle ── */}
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECE7FA] px-4 py-2.5 sm:px-5">
         <SpeakerToneBadge
           speakerName={speakerName}
           emotionTag={emotionTag}
           isLive={isListening}
-          platformLabel={platformInfo.label}
+          platformLabel={audioSource === 'mic' ? 'Mic' : platformInfo.shortLabel}
         />
-        <div className="flex items-center gap-1.5">
-          {engineLabel && (
-            <span className="mr-2 hidden rounded-md bg-white/5 px-2 py-1 font-mono text-[10px] text-slate-400 md:inline">
-              {engineLabel}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => setShowCaptions((v) => !v)}
-            aria-pressed={showCaptions}
-            title="Toggle English captions"
-            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-              showCaptions ? 'bg-indigo-500/20 text-indigo-200' : 'text-slate-400 hover:bg-white/5'
-            }`}
-          >
-            <Captions className="h-4 w-4" />
-            <span className="hidden sm:inline">English CC</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setCompact((v) => !v)}
-            title={compact ? 'Show action items' : 'Hide action items'}
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/5 hover:text-slate-200"
-          >
-            {compact ? <Maximize2 className="h-4 w-4" /> : <Minimize2 className="h-4 w-4" />}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setShowCaptions((v) => !v)}
+          aria-pressed={showCaptions}
+          title={showCaptions ? 'Hide English captions' : 'Show English captions'}
+          className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors ${
+            showCaptions
+              ? 'border-[#C3B5FF] bg-[#F3F0FF] text-[#5356AD]'
+              : 'border-[#DED7F1] bg-white text-[#64607D] hover:bg-[#F8F6FF]'
+          }`}
+        >
+          <Captions className="h-3.5 w-3.5" />
+          CC
+        </button>
       </header>
 
-      {/* Platform picker */}
-      <div className="flex flex-col gap-2 border-b border-white/5 px-5 py-3 md:flex-row md:items-center md:justify-between">
-        <div role="radiogroup" aria-label="Meeting platform" className="flex flex-wrap gap-1.5">
-          {MEETING_PLATFORMS.map((p) => {
-            const Icon = PLATFORM_ICONS[p.id];
-            const active = p.id === platform;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                disabled={isListening}
-                onClick={() => onPlatformChange(p.id)}
-                title={p.label}
-                className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
-                  active ? 'bg-white text-slate-900' : 'bg-white/5 text-slate-300 ring-1 ring-white/10 hover:bg-white/10'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {p.label}
-              </button>
-            );
-          })}
-        </div>
-        <p className="text-[11px] text-slate-500 md:max-w-sm md:text-right">{platformInfo.captureHint}</p>
-      </div>
+      {/* ── Main 2-column layout ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(360px,1.15fr)_1fr]">
 
-      <div
-        className={`grid grid-cols-1 ${
-          compact
-            ? 'lg:grid-cols-[minmax(300px,400px)_1fr]'
-            : 'lg:grid-cols-[minmax(300px,400px)_1fr] xl:grid-cols-[minmax(300px,380px)_1fr_330px]'
-        }`}
-      >
-        {/* Signer viewport */}
-        <div className="relative h-72 lg:h-auto lg:min-h-[24rem]">
-          {signerViewport}
-          <span className="absolute left-3 top-3 rounded-md bg-black/50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-slate-300">
-            ASL Signer
-          </span>
+        {/* Left: 3D Signer */}
+        <div className="border-b border-[#ECE7FA] bg-[#F8F6FF] p-3 sm:p-4 lg:border-b-0 lg:border-r">
+          <div className="relative h-[23rem] overflow-hidden rounded-xl border border-[#DED7F1] bg-[#0F172A] sm:h-[27rem] lg:h-[30rem]">
+            {signerViewport}
+          </div>
         </div>
 
-        {/* Gloss + captions */}
-        <div className="flex flex-col gap-4 p-5">
-          <div>
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-[11px] font-semibold uppercase tracking-widest text-indigo-300">ASL Gloss Track</h3>
-              <span className="text-[11px] text-slate-500">{FACIAL_CUE_LABEL[facialCue]}</span>
-            </div>
-            {glossTokens.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                Waiting for speech from {platformInfo.label}… press Listen or pick a demo sentence.
+        {/* Right: Listen hero + captions + signs */}
+        <div className="flex flex-col gap-4 p-4 sm:p-5">
+
+          {/* ── LISTEN HERO ── */}
+          <div className={`flex flex-col items-center gap-3 rounded-2xl border-2 py-6 text-center transition-colors ${
+            isListening
+              ? 'border-[#E11D48] bg-[#FFF1F2]'
+              : 'border-[#DED7F1] bg-[#F8F6FF]'
+          }`}>
+            <button
+              type="button"
+              onClick={onToggleListening}
+              aria-label={isListening ? 'Stop listening' : 'Start listening'}
+              className={`relative flex h-20 w-20 items-center justify-center rounded-full text-white shadow-lg transition-all active:scale-95 ${
+                isListening
+                  ? 'bg-[#E11D48] shadow-[#E11D48]/30 hover:bg-[#BE123C]'
+                  : 'bg-[#5356AD] shadow-[#5356AD]/30 hover:bg-[#434696]'
+              }`}
+            >
+              {isListening ? (
+                <Square className="h-8 w-8" />
+              ) : (
+                <Radio className="h-8 w-8" />
+              )}
+              {/* Audio level ring */}
+              {isListening && (
+                <span
+                  aria-hidden
+                  className="absolute inset-0 rounded-full border-4 border-[#E11D48] opacity-50 transition-transform"
+                  style={{ transform: `scale(${1 + audioLevel * 0.4})` }}
+                />
+              )}
+            </button>
+
+            <div>
+              <p className="text-base font-extrabold text-[#27253C]">
+                {isListening ? 'Listening…' : 'Tap to start signing'}
               </p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {glossTokens.map((token, i) => {
-                  const active = i === activeTokenIndex;
-                  const spelled = fingerspelledTokens?.has(token) ?? false;
-                  return (
-                    <span
-                      key={`${token}-${i}`}
-                      className={`rounded-lg px-3 py-1.5 font-mono text-base font-bold tracking-wide transition-all ${
-                        active
-                          ? 'scale-105 bg-indigo-500 text-white shadow-lg shadow-indigo-500/30'
-                          : i < activeTokenIndex
-                            ? 'bg-white/5 text-slate-400'
-                            : 'bg-white/10 text-slate-200'
-                      } ${spelled ? 'underline decoration-dotted decoration-2 underline-offset-4' : ''}`}
-                      title={spelled ? 'Fingerspelled' : 'Signed'}
-                    >
-                      {token}
-                    </span>
-                  );
-                })}
-              </div>
+              <p className="mt-0.5 max-w-[22rem] text-xs font-medium text-[#64607D]">
+                {isListening ? 'Signing everything it hears in real time' : sourceHint}
+              </p>
+            </div>
+
+            {listeningError && (
+              <p role="alert" className="text-xs font-semibold text-[#E11D48]">{listeningError}</p>
             )}
           </div>
 
-          {fingerspellSlot}
-
-          {showCaptions && (
-            <div className="mt-auto rounded-xl bg-black/40 px-4 py-3 ring-1 ring-white/5">
-              <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-slate-500">English captions</h3>
-              <p className="text-lg leading-snug text-slate-100">
-                {rawTranscript || <span className="text-slate-600">—</span>}
-                {interimTranscript && <span className="text-slate-500"> {interimTranscript}</span>}
+          {/* ── Captions ── */}
+          {hasContent && showCaptions && (
+            <div className="rounded-xl border border-[#DED7F1] bg-[#F8F6FF] p-4">
+              <h3 className="mb-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#5356AD]">
+                Captions
+              </h3>
+              <p className="text-lg font-semibold leading-snug text-[#27253C] sm:text-xl">
+                {rawTranscript || <span className="text-[#64607D]">Listening…</span>}
+                {interimTranscript && <span className="text-[#64607D]"> {interimTranscript}</span>}
               </p>
             </div>
           )}
-        </div>
 
-        {/* Action items sidebar */}
-        {!compact && (
-          <ActionItemsCard
-            items={actionItems}
-            onToggle={onToggleActionItem}
-            onRemove={onRemoveActionItem}
-            onClear={onClearActionItems}
-            className="border-t border-white/5 lg:col-span-2 xl:col-span-1 xl:border-l xl:border-t-0"
-          />
-        )}
+          {/* ── ASL Sign tokens ── */}
+          {hasContent && (
+            <div>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[#5356AD]">
+                  ASL Signs
+                </h3>
+                {hasFingerspelled && (
+                  <span className="text-[11px] font-medium text-[#64607D]">
+                    Dotted = spelled letter by letter
+                  </span>
+                )}
+              </div>
+
+              {glossTokens.length === 0 ? (
+                <p className="rounded-xl border border-[#ECE7FA] bg-[#F8F6FF] px-4 py-3 text-sm text-[#64607D]">
+                  Preparing signs…
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {glossTokens.map((token, i) => {
+                    const active = i === activeTokenIndex;
+                    const done = activeTokenIndex >= 0 && i < activeTokenIndex;
+                    const spelled = fingerspelledTokens?.has(token) ?? false;
+                    return (
+                      <span
+                        key={`${token}-${i}`}
+                        title={spelled ? 'Fingerspelled letter by letter' : 'ASL sign'}
+                        className={`rounded-xl border px-3 py-1.5 font-mono text-sm font-bold transition-colors sm:text-base ${
+                          active
+                            ? 'border-[#5356AD] bg-[#5356AD] text-white'
+                            : done
+                              ? 'border-[#E6E2F5] bg-[#F3F0FF] text-[#6E6B8A]'
+                              : 'border-[#DED7F1] bg-[#FFF8DC] text-[#27253C]'
+                        } ${spelled ? 'underline decoration-[#5356AD] decoration-dotted decoration-2 underline-offset-4' : ''}`}
+                      >
+                        {token}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {hasContent && fingerspellSlot}
+
+          {/* ── Empty state guide ── */}
+          {!hasContent && (
+            <p className="text-center text-sm font-medium text-[#64607D]">
+              Hit the button above, then speak — or type a phrase and click Sign.
+            </p>
+          )}
+        </div>
       </div>
     </section>
   );
