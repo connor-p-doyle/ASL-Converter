@@ -25,6 +25,7 @@ Then open the local URL that `npm run dev` prints (usually http://localhost:5173
 - `src/services/speechStream.ts`
 - `src/services/aslGlossEngine.ts`
 - `src/components/ui/AudioSourcePicker.tsx`
+- `backend/` (Python API for Claude gloss and meeting-tab transcription)
 - `.env.local` (copied from `.env.example`; never committed)
 
 **Track 2 — 3D Avatar & Sign Library**
@@ -53,19 +54,37 @@ The avatar is passed into the Corporate and Education layouts as a `signerViewpo
 
 ```bash
 npm install
-cp .env.example .env.local   # optional: add keys, app runs fully on mocks without them
 npm run dev
 npm run build                # tsc -b && vite build
 ```
 
-Use Chrome or Edge. Mic captions use the Web Speech API. Meeting tab capture works for browser versions of Zoom / Teams / Meet / Slack and needs "Share tab audio" ticked in the share dialog.
+Use Chrome or Edge. Typed input and demos work with the local gloss engine. Mic captions use the browser's Web Speech API.
+
+### Track 1 Python service
+
+Run the Python API to enable Claude gloss, meeting-tab transcription, or both. From the repository root, copy `.env.example` to `.env.local` and set `VITE_TRACK1_API_URL=http://127.0.0.1:8000`.
+
+- For Claude gloss, set `TRACK1_LLM_API_KEY` and `VITE_TRACK1_LLM_ENABLED=true`.
+- For meeting-tab transcription, set `TRACK1_STT_API_KEY` and `VITE_TRACK1_STT_ENABLED=true`. Choose **Share tab audio** in the browser's share dialog. The service defaults to `whisper-1` and accepts `TRACK1_STT_MODEL` and `TRACK1_STT_API_URL` overrides for compatible providers.
+- If you used the previous setup, replace the `VITE_` prefix on `VITE_LLM_API_KEY`, `VITE_STT_API_KEY`, and `VITE_STT_API_URL` with `TRACK1_`. The `VITE_TRACK1_*` settings are public.
+
+Create and activate a virtual environment before installing the Python dependencies. In PowerShell, use `.venv\Scripts\python.exe` in place of `python` for the last two commands.
+
+```sh
+python -m venv .venv
+source .venv/bin/activate   # macOS/Linux
+python -m pip install -r backend/requirements.txt
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+Run `npm run dev` in a second terminal and restart Vite after editing `.env.local`. The API accepts the default local Vite origins on ports 5173 and 4173. For a custom frontend origin, set `TRACK1_ALLOWED_ORIGINS` to a comma-separated list of frontend origins.
 
 ## Data flow
 
 ```
 speechStream (final phrase) ─▶ App.translate()
    ├─ demoCache.findCachedResult()   instant, offline
-   └─ aslGlossEngine.convertToGloss() Claude JSON → falls back to mockGloss()
+   └─ aslGlossEngine.convertToGloss() → Python API → Claude JSON, with local mockGloss() fallback
         ▼                              (Corporate) actionItemExtractor → actionItems
 VoiceOsState { aslGlossTokens, facialCue, emotionTag, kidVisualPrompt, … }
         ▼
@@ -74,6 +93,5 @@ AslAvatarCanvas ─ onTokenChange ─▶ gloss-track highlight, FingerspellCard,
 
 ## Notes
 
-- `VITE_*` keys are bundled into the browser build. Use throwaway hackathon keys only.
-- The gloss engine uses `claude-opus-5-5` at `low` effort with server-side refusal fallback. For lower live-caption latency, set `GLOSS_MODEL` in `aslGlossEngine.ts` to `claude-haiku-5-5`.
+- The gloss engine uses `claude-opus-5-5` at `low` effort with server-side refusal fallback. `GLOSS_MODEL` in `src/services/aslGlossEngine.ts` supplies the frontend label and should match the Python service's model.
 - Sign keyframes are simplified approximations. Check them with Deaf ASL users.

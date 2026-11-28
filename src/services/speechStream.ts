@@ -7,7 +7,7 @@
  *  - 'meeting_tab' → getDisplayMedia({ video: true, audio: true }). The user picks
  *                 the Zoom / Teams / Meet / Slack browser tab and ticks "Share tab audio". The Web Speech API
  *                 can't read a MediaStream, so we record short audio chunks and
- *                 send them to an STT endpoint (VITE_STT_API_KEY).
+ *                 send them to the Track 1 Python service for transcription.
  *
  * Public surface used by App.tsx: `useSpeechStream`. Everything else is exported
  * so it can be unit-tested or reused.
@@ -125,29 +125,30 @@ export function startLevelMeter(stream: MediaStream, onLevel: (level: number) =>
 /* Speech-to-text for tab audio                                        */
 /* ------------------------------------------------------------------ */
 
-const STT_URL =
-  import.meta.env.VITE_STT_API_URL || 'https://api.openai.com/v1/audio/transcriptions';
+const track1ApiUrl = import.meta.env.VITE_TRACK1_API_URL?.trim().replace(/\/+$/, '') || '';
+const audioExtensions: Record<string, string> = { 'audio/ogg': 'ogg', 'audio/mp4': 'mp4' };
 
-export const hasTabSttKey = Boolean(import.meta.env.VITE_STT_API_KEY);
+export const hasTabSttKey = Boolean(track1ApiUrl) && import.meta.env.VITE_TRACK1_STT_ENABLED === 'true';
 
-/**
- * Sends one standalone audio clip to an OpenAI-compatible transcription
- * endpoint. Swap this body for Deepgram / AssemblyAI / etc. if you prefer.
- */
+/** Sends one standalone audio clip to the Python transcription route. */
 export async function transcribeAudioBlob(blob: Blob): Promise<string> {
-  const key = import.meta.env.VITE_STT_API_KEY;
-  if (!key) return '';
+  if (!hasTabSttKey) return '';
+  const mediaType = blob.type.split(';', 1)[0];
+  const extension = audioExtensions[mediaType] ?? 'webm';
   const form = new FormData();
-  form.append('file', blob, 'chunk.webm');
-  form.append('model', 'whisper-1');
-  const res = await fetch(STT_URL, {
+  form.append('file', blob, `chunk.${extension}`);
+  const res = await fetch(`${track1ApiUrl}/api/transcribe`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${key}` },
     body: form,
+    signal: AbortSignal.timeout(30_000),
   });
+  if (res.status === 503) throw new Error('Speech-to-text is unavailable. Check the Track 1 transcription settings.');
   if (!res.ok) throw new Error(`Speech-to-text failed (HTTP ${res.status})`);
-  const json = (await res.json()) as { text?: string };
-  return (json.text ?? '').trim();
+  const result: unknown = await res.json();
+  if (typeof result !== 'object' || result === null || !('text' in result) || typeof result.text !== 'string') {
+    throw new Error('Speech-to-text returned an unexpected response');
+  }
+  return result.text.trim();
 }
 
 function pickRecorderMime(): string | undefined {
@@ -260,7 +261,7 @@ export function useSpeechStream({
   const startTabRecording = useCallback(
     (stream: MediaStream) => {
       if (!hasTabSttKey) {
-        setError('Meeting tab audio is live. Add VITE_STT_API_KEY to transcribe it, or use a demo sentence.');
+        setError('Meeting tab audio is live. Configure the Track 1 Python service for transcription, or use a demo sentence.');
         return;
       }
       const audioOnly = new MediaStream(stream.getAudioTracks());
