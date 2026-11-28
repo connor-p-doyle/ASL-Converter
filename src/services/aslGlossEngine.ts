@@ -1,29 +1,16 @@
 /**
  * PERSON 1 — English → ASL Gloss engine.
  *
- * `convertToGloss()` is the only function App.tsx calls. With VITE_LLM_API_KEY
- * set it asks Claude for structured JSON; otherwise (or on any API error) it uses
- * the local rule-based `mockGloss()` so the demo never breaks.
- *
- * ⚠️ Hackathon shortcut: VITE_* env vars are bundled into the browser build, so
- * the key is visible to anyone who opens DevTools. Use a throwaway key, or move
- * this call behind a tiny server route before shipping for real.
+ * `convertToGloss()` asks the Python service for structured gloss when enabled.
+ * The local rule-based `mockGloss()` also works offline.
  */
-import Anthropic from '@anthropic-ai/sdk';
 import type { AppMode, EmotionTag, FacialCue, GlossResult } from '../types/voiceOs';
 
-/** Swap to 'claude-haiku-5-5' if you need lower latency for live captions. */
+/** Model label used by App.tsx. Keep it in sync with the Python service. */
 export const GLOSS_MODEL = 'claude-opus-5-5';
 
-const apiKey = import.meta.env.VITE_LLM_API_KEY;
-export const hasLlmKey = Boolean(apiKey);
-
-let client: Anthropic | null = null;
-function getClient(): Anthropic | null {
-  if (!apiKey) return null;
-  client ??= new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
-  return client;
-}
+const track1ApiUrl = import.meta.env.VITE_TRACK1_API_URL?.trim().replace(/\/+$/, '') || '';
+export const hasLlmKey = Boolean(track1ApiUrl) && import.meta.env.VITE_TRACK1_LLM_ENABLED === 'true';
 
 export interface GlossEngineResult extends GlossResult {
   engine: 'llm' | 'mock';
@@ -33,37 +20,14 @@ export interface GlossEngineResult extends GlossResult {
 /* LLM path                                                            */
 /* ------------------------------------------------------------------ */
 
-const SYSTEM_PROMPT = `You convert spoken English into ASL gloss for a live signing avatar used by Deaf and hard-of-hearing people.
-
-Rules:
-- Output ASL grammar, not English word order: Time first, then Topic, then Comment (e.g. "Tomorrow we need to finish the project" → TOMORROW PROJECT FINISH NEED).
-- Drop filler words, articles (a, an, the), and "be" verbs (is, are, am, was, were).
-- WH-question words (WHAT, WHERE, WHO, WHY, HOW, WHEN) go at the end.
-- Gloss tokens are UPPERCASE. Join multi-word concepts with hyphens (THANK-YOU, NEXT-WEEK). Use base forms (LOVE, not LOVES).
-- Pronouns: I/me → ME, my → MY, you → YOU.
-- facialCue: "eyebrows_up" for yes/no questions, "eyebrows_furrowed" for WH-questions or urgency, otherwise "neutral".
-- emotionTag: "QUESTION" for any question, "URGENT" for emergencies, deadlines or strong alarm, otherwise "CALM".
-- kidVisualPrompt: one short, cheerful picture-book scene description of the sentence (used to illustrate it for children and classroom lessons). In corporate mode keep it to a few neutral words.`;
-
-const GLOSS_SCHEMA: Record<string, unknown> = {
-  type: 'object',
-  properties: {
-    glossTokens: { type: 'array', items: { type: 'string' } },
-    facialCue: { type: 'string', enum: ['neutral', 'eyebrows_up', 'eyebrows_furrowed'] },
-    emotionTag: { type: 'string', enum: ['CALM', 'QUESTION', 'URGENT'] },
-    kidVisualPrompt: { type: 'string' },
-  },
-  required: ['glossTokens', 'facialCue', 'emotionTag', 'kidVisualPrompt'],
-  additionalProperties: false,
-};
-
 const FACIAL_CUES: readonly FacialCue[] = ['neutral', 'eyebrows_up', 'eyebrows_furrowed'];
 const EMOTION_TAGS: readonly EmotionTag[] = ['CALM', 'QUESTION', 'URGENT'];
 
-function coerceGlossResult(value: unknown): GlossResult | null {
+function coerceGlossResult(value: unknown): GlossEngineResult | null {
   if (typeof value !== 'object' || value === null) return null;
   const v = value as Record<string, unknown>;
-  if (!Array.isArray(v.glossTokens)) return null;
+  const { engine } = v;
+  if (!Array.isArray(v.glossTokens) || (engine !== 'llm' && engine !== 'mock')) return null;
   const glossTokens = v.glossTokens
     .filter((t): t is string => typeof t === 'string')
     .map((t) => t.trim().toUpperCase())
@@ -71,34 +35,19 @@ function coerceGlossResult(value: unknown): GlossResult | null {
   const facialCue = FACIAL_CUES.includes(v.facialCue as FacialCue) ? (v.facialCue as FacialCue) : 'neutral';
   const emotionTag = EMOTION_TAGS.includes(v.emotionTag as EmotionTag) ? (v.emotionTag as EmotionTag) : 'CALM';
   const kidVisualPrompt = typeof v.kidVisualPrompt === 'string' ? v.kidVisualPrompt : '';
-  return { glossTokens, facialCue, emotionTag, kidVisualPrompt };
+  return { glossTokens, facialCue, emotionTag, kidVisualPrompt, engine };
 }
 
-async function llmGloss(llm: Anthropic, transcript: string, mode: AppMode): Promise<GlossResult> {
-  const response = await llm.beta.messages.create({
-    model: GLOSS_MODEL,
-    max_tokens: 4000,
-    // Server-side fallback: if a safety classifier declines, the API retries on
-    // a fallback model inside the same call.
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-    // Low effort keeps latency down; this is a short, well-specified task.
-    output_config: {
-      effort: 'low',
-      format: { type: 'json_schema', schema: GLOSS_SCHEMA },
-    },
-    system: SYSTEM_PROMPT,
-    messages: [{ role: 'user', content: `Mode: ${mode}\nTranscript: ${transcript}` }],
+async function requestGloss(transcript: string, mode: AppMode): Promise<GlossEngineResult> {
+  const response = await fetch(`${track1ApiUrl}/api/gloss`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transcript, mode }),
+    signal: AbortSignal.timeout(20_000),
   });
-
-  if (response.stop_reason === 'refusal') throw new Error('Model declined this transcript');
-
-  let text = '';
-  for (const block of response.content) {
-    if (block.type === 'text') text += block.text;
-  }
-  const parsed = coerceGlossResult(JSON.parse(text));
-  if (!parsed) throw new Error('LLM returned an unexpected JSON shape');
+  if (!response.ok) throw new Error(`Gloss service returned HTTP ${response.status}`);
+  const parsed = coerceGlossResult(await response.json());
+  if (!parsed) throw new Error('Gloss service returned an unexpected response');
   return parsed;
 }
 
@@ -194,28 +143,17 @@ export async function convertToGloss(transcript: string, mode: AppMode): Promise
   const hit = cache.get(key);
   if (hit) return hit;
 
-  const llm = getClient();
-  let result: GlossEngineResult;
-
-  if (llm) {
+  if (hasLlmKey) {
     try {
-      result = { ...(await llmGloss(llm, transcript, mode)), engine: 'llm' };
+      const result = await requestGloss(transcript, mode);
+      if (result.engine === 'llm') cache.set(key, result);
+      return result;
     } catch (err) {
-      if (err instanceof Anthropic.AuthenticationError) {
-        console.warn('[aslGlossEngine] Invalid VITE_LLM_API_KEY, using mock engine.');
-      } else if (err instanceof Anthropic.RateLimitError) {
-        console.warn('[aslGlossEngine] Rate limited, using mock engine for this phrase.');
-      } else if (err instanceof Anthropic.APIError) {
-        console.warn(`[aslGlossEngine] API error ${err.status}, using mock engine.`, err.message);
-      } else {
-        console.warn('[aslGlossEngine] LLM failed, using mock engine.', err);
-      }
-      result = { ...mockGloss(transcript, mode), engine: 'mock' };
+      console.warn('[aslGlossEngine] Gloss service failed, using mock engine.', err);
     }
-  } else {
-    result = { ...mockGloss(transcript, mode), engine: 'mock' };
   }
 
-  cache.set(key, result);
+  const result: GlossEngineResult = { ...mockGloss(transcript, mode), engine: 'mock' };
+  if (!hasLlmKey) cache.set(key, result);
   return result;
 }

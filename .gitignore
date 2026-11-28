@@ -19,6 +19,10 @@ vite.config.js.timestamp-*
 *.tsbuildinfo
 coverage/
 
+# --- Track 1 Python service ---
+.venv/
+__pycache__/
+
 # --- Environment (never commit secrets) ---
 .env
 .env.*
