@@ -291,7 +291,7 @@ export default function App() {
       className={`min-h-full transition-colors duration-500 ${
         corporate
           ? 'bg-[radial-gradient(ellipse_at_top,_#1e1b4b_0%,_#0b0d12_60%)] text-slate-100'
-          : 'education-theme bg-[#fafafa] text-slate-800'
+          : 'education-theme text-slate-800'
       }`}
     >
       <div className={corporate ? 'mx-auto flex max-w-[90rem] flex-col gap-6 px-4 py-5 sm:px-6' : 'mx-auto max-w-[865px]'}>
@@ -418,7 +418,7 @@ export default function App() {
           </main>
         )}
 
-        <footer className={`pb-4 text-center text-[11px] ${corporate ? 'text-slate-600' : 'text-slate-400'}`}>
+        <footer className="pb-4 text-center text-[11px] text-slate-600">
           Sign animations are simplified approximations. Validate with Deaf ASL users before relying on them.
         </footer>
       </div>

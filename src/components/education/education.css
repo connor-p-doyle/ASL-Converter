@@ -5,7 +5,6 @@
   --edu-primary: #5356ad;
   --edu-ink: #27253c;
   --edu-paper: #fff;
-  --edu-stage: #f8f6ff;
   --edu-muted: #55536a;
   --edu-tools-ink: #595959;
   --edu-divider: #e2e0e6;
@@ -15,12 +14,28 @@
   --edu-on-primary: #fff;
 }
 
+.education-theme {
+  position: relative;
+  isolation: isolate;
+  padding: clamp(8px, 2vw, 24px);
+  background-color: #fff;
+}
+
+.education-theme::before {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background: url('/hand-pattern-light.png') center / cover no-repeat;
+  opacity: 0.55;
+  pointer-events: none;
+  content: '';
+}
+
 .education-theme[data-theme='dark'],
 .education-theme[data-theme='dark'] .education-stage {
   --edu-primary: #cdbdff;
   --edu-ink: #f4efff;
   --edu-paper: #2a233e;
-  --edu-stage: #201a31;
   --edu-muted: #c3b8d7;
   --edu-tools-ink: var(--edu-muted);
   --edu-divider: #504366;
@@ -36,6 +51,12 @@
   color-scheme: dark;
 }
 
+.education-theme[data-theme='dark']::before {
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: screen;
+  opacity: 0.7;
+}
+
 .education-stage {
   --edu-title-font: Fredoka, ui-rounded, system-ui, sans-serif;
   --edu-card-font: "Fuzzy Bubbles", ui-rounded, system-ui, sans-serif;
@@ -49,7 +70,6 @@
   margin-inline: auto;
   padding: 2px 18px 12px 10px;
   border-radius: 18px;
-  background: var(--edu-stage);
   color: var(--edu-ink);
   font-family: var(--edu-body-font);
 }
