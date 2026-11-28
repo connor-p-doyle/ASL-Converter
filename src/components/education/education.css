@@ -1,10 +1,9 @@
-@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500&family=Fuzzy+Bubbles:wght@700&family=Raleway:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fuzzy+Bubbles:wght@700&family=Raleway:wght@400;500;600;700;800&display=swap');
 
 .education-stage {
   --edu-primary: #5356ad;
   --edu-ink: #27253c;
   --edu-paper: #fff;
-  --edu-title-font: Fredoka, ui-rounded, system-ui, sans-serif;
   --edu-card-font: "Fuzzy Bubbles", ui-rounded, system-ui, sans-serif;
   --edu-body-font: Raleway, ui-rounded, system-ui, sans-serif;
   display: grid;
@@ -32,14 +31,11 @@
   background: var(--edu-paper);
 }
 
-.education-brand {
-  padding-block: 10px;
-  color: var(--edu-primary);
-  font-family: var(--edu-title-font);
-  text-align: center;
-  font-size: 32px;
-  font-weight: 500;
-  line-height: 1.2;
+.education-brand img {
+  display: block;
+  width: min(100%, 200px);
+  height: auto;
+  margin-inline: auto;
 }
 
 .education-editions {

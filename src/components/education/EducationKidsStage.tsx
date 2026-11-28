@@ -115,7 +115,7 @@ export default function EducationKidsStage({
             aria-current="page"
             onClick={() => onLearnerLevelChange('kids')}
           >
-            Edu
+            Education
           </button>
           {onExitEducation && <button type="button" onClick={onExitEducation}>Corporate</button>}
         </nav>
@@ -148,7 +148,14 @@ export default function EducationKidsStage({
       </aside>
 
       <div className="education-lesson">
-        <h1 className="education-brand">sona.</h1>
+        <h1 className="education-brand">
+          <img
+            src={`${import.meta.env.BASE_URL}education/sona-logo.png`}
+            alt="Sona — Empowering Deaf Communities"
+            width={677}
+            height={369}
+          />
+        </h1>
 
         {showCards && (
           <section aria-label="Word cards">
