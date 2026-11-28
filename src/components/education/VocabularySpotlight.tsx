@@ -10,6 +10,7 @@ import { BookOpenText, Pin } from 'lucide-react';
 import type { LearnerLevel } from '../../types/voiceOs';
 import { getSign, normalizeGloss } from '../../data/aslSignLibrary';
 import { getVocab, isSpotlightWord } from '../../data/vocabularyGlossary';
+import VocabularyPicture from './VocabularyPicture';
 
 interface VocabularySpotlightProps {
   glossTokens: string[];
@@ -32,7 +33,6 @@ function describe(token: string) {
   return {
     token: normalizeGloss(token),
     word: vocab?.word ?? sign?.english ?? token.toLowerCase(),
-    emoji: vocab?.emoji ?? sign?.kid?.emoji ?? '🔤',
     vocab,
     sign,
   };
@@ -108,7 +108,7 @@ export default function VocabularySpotlight({
         ) : (
           <>
             <div className="flex items-start gap-3">
-              {showPictures && <span className="text-5xl leading-none" aria-hidden="true">{focus.emoji}</span>}
+              {showPictures && <VocabularyPicture token={focus.token} />}
               <div className="min-w-0">
                 <p className="text-2xl font-black capitalize text-slate-800">{focus.word}</p>
                 <div className="mt-1 flex flex-wrap gap-1.5 text-[10px] font-bold uppercase tracking-wider">
@@ -169,7 +169,6 @@ export default function VocabularySpotlight({
                       isFocus ? 'bg-[#5356AD] text-white' : 'bg-slate-100 text-slate-600 hover:bg-[#C3B5FF]'
                     }`}
                   >
-                    {showPictures && <span aria-hidden="true">{d.emoji}</span>}
                     <span className="capitalize">{d.word}</span>
                     {pinned === t && <Pin className="h-3 w-3" />}
                   </button>

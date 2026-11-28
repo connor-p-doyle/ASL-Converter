@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import { Hand, ImageIcon, Mic, MicOff, RotateCcw } from 'lucide-react';
+import { Hand, Mic, MicOff, RotateCcw } from 'lucide-react';
 import type { LearnerLevel } from '../../types/voiceOs';
 import { getSign } from '../../data/aslSignLibrary';
 import { getVocab } from '../../data/vocabularyGlossary';
@@ -38,9 +38,9 @@ const DISPLAY_OPTIONS = [
 ] as const;
 
 const EXAMPLE_WORDS = [
-  { token: 'ME', word: 'I', picture: '👤' },
-  { token: 'LOVE', word: 'love', picture: '❤️' },
-  { token: 'DOG', word: 'dogs', picture: '🐶' },
+  { token: 'ME', word: 'I' },
+  { token: 'LOVE', word: 'love' },
+  { token: 'DOG', word: 'dogs' },
 ];
 const EXAMPLE_TRANSCRIPT = 'I love dogs.';
 
@@ -82,14 +82,13 @@ export default function EducationKidsStage({
     return {
       token,
       word: vocab?.word ?? sign?.english ?? token.toLowerCase(),
-      picture: sign?.kid?.emoji ?? vocab?.emoji,
     };
   });
   const playbackIndex = display.lips ? lipActiveTokenIndex ?? activeTokenIndex : activeTokenIndex;
   const highlightedIndex = showExample ? 1 : playbackIndex;
   const transcript = showExample ? EXAMPLE_TRANSCRIPT : rawTranscript;
   const playLabel = showExample ? 'Play sample signs' : 'Replay signs';
-  const showCards = display.signs || display.pictures || display.words;
+  const showCards = display.signs || display.words;
   const saidLabel = speakerName === 'Kid' || speakerName === 'You'
     ? 'You said'
     : speakerName.replace(/\s*\(.*\)\s*$/, '') + ' said';
@@ -132,7 +131,7 @@ export default function EducationKidsStage({
         <div id={settingsId} hidden={!settingsOpen}>
           <fieldset>
             <legend className="sr-only">Show on stage</legend>
-            {DISPLAY_OPTIONS.map(({ key, label }) => (
+            {DISPLAY_OPTIONS.filter(({ key }) => classroom || key !== 'pictures').map(({ key, label }) => (
               <label key={key} className="education-toggle">
                 <input
                   type="checkbox"
@@ -155,7 +154,7 @@ export default function EducationKidsStage({
           <section aria-label="Word cards">
             {words.length === 0 && <p className="py-4">Speak or open Lesson options to add words.</p>}
             <ul className="education-cards" aria-label="Words in signing order">
-              {words.map(({ token, word, picture }, index) => (
+              {words.map(({ token, word }, index) => (
                 <li
                   key={`${token}-${index}`}
                   aria-current={index === highlightedIndex ? 'true' : undefined}
@@ -168,13 +167,6 @@ export default function EducationKidsStage({
                     </div>
                   )}
                   {display.words && <h3>{word}</h3>}
-                  {display.pictures && (
-                    <div className="education-picture">
-                      {picture
-                        ? <span role="img" aria-label={word} className={(showExample || isSample) && index === 0 ? 'education-person' : undefined}>{picture}</span>
-                        : <ImageIcon aria-label="No picture available" size={22} />}
-                    </div>
-                  )}
                 </li>
               ))}
             </ul>
@@ -251,7 +243,7 @@ export default function EducationKidsStage({
             activeTokenIndex={activeTokenIndex}
             rawTranscript={rawTranscript}
             learnerLevel={learnerLevel}
-            showPictures={display.pictures}
+            showPictures={classroom && display.pictures}
             showCaption={display.captions}
             showSignDetails={display.signs}
           />
