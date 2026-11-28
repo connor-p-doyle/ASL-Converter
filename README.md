@@ -24,19 +24,22 @@ Then open the local URL that `npm run dev` prints (usually http://localhost:5173
 **Track 1 — Audio & AI Engine**
 - `src/services/speechStream.ts`
 - `src/services/aslGlossEngine.ts`
-- `.env` (copied from `.env.example`; never committed)
+- `src/components/ui/AudioSourcePicker.tsx`
+- `.env.local` (copied from `.env.example`; never committed)
 
 **Track 2 — 3D Avatar & Sign Library**
 - `src/components/avatar/AslAvatarCanvas.tsx`
 - `src/components/avatar/FingerspellCard.tsx`
-- `src/data/`
+- `src/data/aslSignLibrary.ts` (the ASL sign dictionary)
 
 **Track 3 — Corporate Edition**
 - `src/components/corporate/` (`CorporateWorkspace.tsx`, `SpeakerToneBadge.tsx`, `ActionItemsCard.tsx`)
 - `src/services/actionItemExtractor.ts`
+- `src/data/meetingPlatforms.ts`
 
 **Track 4 — Education & Kids Edition**
 - `src/components/education/` (`EducationKidsStage.tsx`, `VocabularySpotlight.tsx`, `PracticeMirror.tsx`)
+- `src/data/vocabularyGlossary.ts`
 
 **Track 5 — Integration & Demo Lead**
 - `src/App.tsx`
