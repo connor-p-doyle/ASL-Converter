@@ -1,5 +1,5 @@
 /**
- * PERSON 3 — Meeting platforms supported by the Corporate Edition.
+ * PERSON 3 — Meeting platforms supported by Corporate mode.
  *
  * Browser meetings are captured with tab sharing (getDisplayMedia + "Share tab
  * audio"); an in-person meeting uses the room / laptop microphone.
@@ -21,35 +21,35 @@ export const MEETING_PLATFORMS: MeetingPlatformInfo[] = [
     label: 'Zoom',
     shortLabel: 'Zoom',
     defaultSource: 'meeting_tab',
-    captureHint: 'Open your Zoom call in Chrome, click "Share Zoom Tab" above, and turn on "Share tab audio".',
+    captureHint: 'Open Zoom in Chrome, click Listen above, and pick your Zoom tab with "Share tab audio" on.',
   },
   {
     id: 'teams',
-    label: 'Microsoft Teams',
+    label: 'Teams',
     shortLabel: 'Teams',
     defaultSource: 'meeting_tab',
-    captureHint: 'Open your Teams call in Chrome or Edge, click "Share Teams Tab" above, and turn on "Share tab audio".',
+    captureHint: 'Open Teams in Chrome or Edge, click Listen above, and pick your Teams tab with audio shared.',
   },
   {
     id: 'meet',
-    label: 'Google Meet',
+    label: 'Meet',
     shortLabel: 'Meet',
     defaultSource: 'meeting_tab',
-    captureHint: 'Open your Meet call in Chrome, click "Share Meet Tab" above, and turn on "Share tab audio".',
+    captureHint: 'Open Google Meet in Chrome, click Listen above, and pick your Meet tab with "Share tab audio" on.',
   },
   {
     id: 'slack',
     label: 'Slack',
     shortLabel: 'Slack',
     defaultSource: 'meeting_tab',
-    captureHint: 'Open your Slack huddle in Chrome, click "Share Slack Tab" above, and turn on "Share tab audio".',
+    captureHint: 'Open your Slack huddle in Chrome, click Listen above, and pick that tab with audio shared.',
   },
   {
     id: 'boardroom',
-    label: 'In-Person Mic',
+    label: 'Mic',
     shortLabel: 'Mic',
     defaultSource: 'mic',
-    captureHint: 'Uses your computer or room microphone directly — no tab sharing needed.',
+    captureHint: 'In-person meeting: listens straight from your room or laptop microphone.',
   },
 ];
 

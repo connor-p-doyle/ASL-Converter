@@ -1,8 +1,8 @@
 /**
- * PERSON 3 — Corporate Edition workspace.
+ * PERSON 3 — Corporate workspace for sona.
  *
- * Focused on the core goal: turn live meeting speech (Zoom, Teams, Meet, Slack,
- * or an in-person mic) into clear 3D ASL signing and readable captions.
+ * Crisp, gradient-free, beginner-friendly workspace focused on live meeting
+ * ASL signing and clear captions.
  */
 import { useState, type ReactNode } from 'react';
 import { Captions, Headphones, Mic, Monitor, Users, Video } from 'lucide-react';
@@ -40,6 +40,12 @@ const PLATFORM_ICONS: Record<MeetingPlatform, typeof Video> = {
   boardroom: Mic,
 };
 
+const STEP_BADGES = [
+  { num: '1', bg: 'bg-[#A2E5DB] text-[#11423B]', text: 'Pick your meeting app below or use Mic.' },
+  { num: '2', bg: 'bg-[#FFE589] text-[#4A3800]', text: 'Tap Listen in the top bar (or try a demo).' },
+  { num: '3', bg: 'bg-[#C3B5FF] text-[#281E5D]', text: 'Watch the 3D ASL hands and live captions.' },
+] as const;
+
 export default function CorporateWorkspace({
   speakerName,
   platform,
@@ -60,9 +66,9 @@ export default function CorporateWorkspace({
   const hasFingerspelled = Boolean(fingerspelledTokens && fingerspelledTokens.size > 0);
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-700 bg-[#0F172A] text-slate-100">
-      {/* Top status bar */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-3.5">
+    <section className="overflow-hidden rounded-2xl border border-[#DED7F1] bg-white text-[#27253C]">
+      {/* Compact top bar: speaker + source icons + captions icon toggle */}
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECE7FA] px-4 py-3 sm:px-5">
         <SpeakerToneBadge
           speakerName={speakerName}
           emotionTag={emotionTag}
@@ -70,26 +76,12 @@ export default function CorporateWorkspace({
           platformLabel={platformInfo.label}
         />
 
-        <button
-          type="button"
-          onClick={() => setShowCaptions((v) => !v)}
-          aria-pressed={showCaptions}
-          className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-            showCaptions
-              ? 'border-[#38BDF8] bg-[#0C4A6E] text-sky-100'
-              : 'border-slate-700 bg-[#1E293B] text-slate-300 hover:bg-slate-700'
-          }`}
-        >
-          <Captions className="h-4 w-4" />
-          {showCaptions ? 'Captions On' : 'Captions Off'}
-        </button>
-      </header>
-
-      {/* Simple meeting audio selector */}
-      <div className="flex flex-col gap-2.5 border-b border-slate-800 bg-[#111827] px-5 py-3.5">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-1 text-xs font-semibold text-slate-400">Where is your meeting?</span>
-          <div role="radiogroup" aria-label="Meeting platform" className="flex flex-wrap gap-1.5">
+          <div
+            role="radiogroup"
+            aria-label="Meeting app"
+            className="inline-flex flex-wrap items-center rounded-xl border border-[#DED7F1] bg-[#F8F6FF] p-1"
+          >
             {MEETING_PLATFORMS.map((p) => {
               const Icon = PLATFORM_ICONS[p.id];
               const active = p.id === platform;
@@ -101,79 +93,105 @@ export default function CorporateWorkspace({
                   aria-checked={active}
                   disabled={isListening}
                   onClick={() => onPlatformChange(p.id)}
-                  title={isListening ? 'Stop listening before switching platforms' : p.label}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                  title={p.captureHint}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                     active
-                      ? 'border-[#38BDF8] bg-[#38BDF8] text-[#082F49]'
-                      : 'border-slate-700 bg-[#1E293B] text-slate-200 hover:bg-slate-700'
+                      ? 'bg-[#5356AD] text-white'
+                      : 'text-[#55536A] hover:bg-white hover:text-[#27253C]'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
-                  {p.label}
+                  <span className="hidden sm:inline">{p.shortLabel}</span>
                 </button>
               );
             })}
           </div>
-        </div>
-        <p className="text-xs text-slate-300">{platformInfo.captureHint}</p>
-      </div>
 
-      {/* Main 2-column stage: 3D ASL Signer + Readable Translation */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(360px,1.1fr)_1fr]">
-        {/* Left: 3D Signer Viewport */}
-        <div className="relative h-[24rem] border-b border-slate-800 sm:h-[28rem] lg:h-[32rem] lg:border-b-0 lg:border-r">
-          {signerViewport}
+          <button
+            type="button"
+            onClick={() => setShowCaptions((v) => !v)}
+            aria-pressed={showCaptions}
+            title={showCaptions ? 'Hide English captions' : 'Show English captions'}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors ${
+              showCaptions
+                ? 'border-[#C3B5FF] bg-[#F3F0FF] text-[#5356AD]'
+                : 'border-[#DED7F1] bg-white text-[#64607D] hover:bg-[#F8F6FF]'
+            }`}
+          >
+            <Captions className="h-3.5 w-3.5" />
+            <span>CC</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Main 2-column stage: 3D ASL Signer + Captions & Signs */}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(360px,1.15fr)_1fr]">
+        {/* Left: 3D Signer Viewport inside crisp frame */}
+        <div className="border-b border-[#ECE7FA] bg-[#F8F6FF] p-3 sm:p-4 lg:border-b-0 lg:border-r">
+          <div className="relative h-[23rem] overflow-hidden rounded-xl border border-[#DED7F1] bg-[#0F172A] sm:h-[27rem] lg:h-[31rem]">
+            {signerViewport}
+          </div>
         </div>
 
         {/* Right: Captions & Word-by-Word ASL Signs */}
-        <div className="flex flex-col gap-5 p-5 sm:p-6">
+        <div className="flex flex-col gap-4 p-4 sm:p-5">
           {!hasContent ? (
-            <div className="my-auto rounded-xl border border-slate-700 bg-[#1E293B] p-5">
-              <h2 className="text-base font-semibold text-white">How to start translating</h2>
-              <ol className="mt-3 space-y-2 text-sm text-slate-300">
-                <li>
-                  <span className="font-semibold text-[#38BDF8]">1.</span> Choose where your meeting is above (Zoom, Teams, Meet, Slack, or In-Person Mic).
-                </li>
-                <li>
-                  <span className="font-semibold text-[#38BDF8]">2.</span> Click the listening button in the top-right bar to capture meeting audio or your mic.
-                </li>
-                <li>
-                  <span className="font-semibold text-[#38BDF8]">3.</span> Watch the 3D ASL hands sign each word while live captions appear here.
-                </li>
-              </ol>
-              <p className="mt-4 border-t border-slate-700 pt-3 text-xs text-slate-400">
-                Want a quick preview? Click any <span className="font-semibold text-slate-200">1-click demo</span> or type a sentence above.
+            <div className="my-auto flex flex-col gap-3 rounded-xl border border-[#DED7F1] bg-[#F8F6FF] p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-extrabold text-[#27253C]">Ready to translate</h2>
+                <span className="rounded-full bg-[#A2E5DB] px-2.5 py-0.5 text-[11px] font-bold text-[#11423B]">
+                  {platformInfo.label}
+                </span>
+              </div>
+
+              <ul className="space-y-2.5">
+                {STEP_BADGES.map((step) => (
+                  <li key={step.num} className="flex items-center gap-2.5 text-sm font-medium text-[#27253C]">
+                    <span
+                      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${step.bg}`}
+                    >
+                      {step.num}
+                    </span>
+                    <span>{step.text}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <p className="border-t border-[#DED7F1] pt-3 text-xs font-medium text-[#55536A]">
+                {platformInfo.captureHint}
               </p>
             </div>
           ) : (
             <>
               {showCaptions && (
-                <div className="rounded-xl border border-slate-700 bg-[#1E293B] p-4">
-                  <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    What was said
-                  </h3>
-                  <p className="text-lg font-medium leading-relaxed text-white sm:text-xl">
-                    {rawTranscript || <span className="text-slate-400">Listening…</span>}
-                    {interimTranscript && <span className="text-slate-400"> {interimTranscript}</span>}
+                <div className="rounded-xl border border-[#DED7F1] bg-[#F8F6FF] p-4">
+                  <div className="mb-1 flex items-center justify-between">
+                    <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[#5356AD]">
+                      Captions
+                    </h3>
+                  </div>
+                  <p className="text-lg font-semibold leading-snug text-[#27253C] sm:text-xl">
+                    {rawTranscript || <span className="text-[#64607D]">Listening…</span>}
+                    {interimTranscript && <span className="text-[#64607D]"> {interimTranscript}</span>}
                   </p>
                 </div>
               )}
 
               <div>
-                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    ASL Sign Order
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-[#5356AD]">
+                    ASL Signs
                   </h3>
-                  <span className="text-xs text-slate-400">
-                    {hasFingerspelled
-                      ? 'Dotted underline = spelled by letter'
-                      : 'Highlighted word is signing now'}
-                  </span>
+                  {hasFingerspelled && (
+                    <span className="text-[11px] font-medium text-[#64607D]">
+                      Dotted = spelled letter by letter
+                    </span>
+                  )}
                 </div>
 
                 {glossTokens.length === 0 ? (
-                  <p className="rounded-xl border border-slate-800 bg-[#111827] px-4 py-3 text-sm text-slate-400">
-                    Converting speech into ASL signs…
+                  <p className="rounded-xl border border-[#ECE7FA] bg-[#F8F6FF] px-4 py-3 text-sm text-[#64607D]">
+                    Preparing signs…
                   </p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
@@ -184,14 +202,14 @@ export default function CorporateWorkspace({
                       return (
                         <span
                           key={`${token}-${i}`}
-                          title={spelled ? 'Fingerspelled letter by letter' : 'Signed word'}
-                          className={`rounded-lg border px-3 py-1.5 font-mono text-sm font-semibold sm:text-base ${
+                          title={spelled ? 'Fingerspelled letter by letter' : 'ASL sign'}
+                          className={`rounded-xl border px-3 py-1.5 font-mono text-sm font-bold transition-colors sm:text-base ${
                             active
-                              ? 'border-[#38BDF8] bg-[#38BDF8] text-[#082F49]'
+                              ? 'border-[#5356AD] bg-[#5356AD] text-white'
                               : done
-                                ? 'border-slate-800 bg-[#111827] text-slate-400'
-                                : 'border-slate-700 bg-[#1E293B] text-slate-100'
-                          } ${spelled ? 'underline decoration-dotted decoration-2 underline-offset-4' : ''}`}
+                                ? 'border-[#E6E2F5] bg-[#F3F0FF] text-[#6E6B8A]'
+                                : 'border-[#DED7F1] bg-[#FFF8DC] text-[#27253C]'
+                          } ${spelled ? 'underline decoration-[#5356AD] decoration-dotted decoration-2 underline-offset-4' : ''}`}
                         >
                           {token}
                         </span>

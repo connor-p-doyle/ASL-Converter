@@ -55,6 +55,7 @@ export default function App() {
   const [engineLabel, setEngineLabel] = useState(hasLlmKey ? LLM_LABEL : MOCK_LABEL);
   const [typed, setTyped] = useState('');
   const [isTranslating, setIsTranslating] = useState(false);
+  const [showDemos, setShowDemos] = useState(false);
   const [practicePick, setPracticePick] = useState<string | null>(null);
   const requestIdRef = useRef(0);
 
@@ -209,59 +210,89 @@ export default function App() {
     />
   );
 
+  const demos = getDemoSentences(state.mode);
+  const demoChipColors = [
+    'bg-[#FFB4A2] text-[#5C1A0E] hover:bg-[#FCA590]',
+    'bg-[#A2E5DB] text-[#11423B] hover:bg-[#8EDBD0]',
+    'bg-[#FFE589] text-[#4A3800] hover:bg-[#FDDD68]',
+    'bg-[#C3B5FF] text-[#281E5D] hover:bg-[#B2A1FA]',
+  ];
+
   const translationControls = (
     <div
-      className={`flex flex-col gap-3 rounded-2xl p-3 ${
-        corporate ? 'bg-white/[0.03] ring-1 ring-white/5 xl:flex-row xl:items-center' : 'bg-[#F8F6FF] ring-1 ring-[#C3B5FF]'
+      className={`flex flex-col gap-2.5 rounded-2xl border p-2.5 ${
+        corporate ? 'border-[#DED7F1] bg-white' : 'border-[#C3B5FF] bg-[#F8F6FF]'
       }`}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span
-          className={`flex items-center gap-1 text-[11px] font-bold uppercase tracking-widest ${
-            corporate ? 'text-indigo-300' : 'text-violet-500'
-          }`}
-        >
-          <Zap className="h-3.5 w-3.5" /> 1-click demo
-        </span>
-        {getDemoSentences(state.mode).map((demo) => (
-          <button
-            key={demo.id}
-            type="button"
-            onClick={() => runDemo(demo)}
-            title={demo.transcript}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+        <form onSubmit={submitTyped} className="flex min-w-0 flex-1 items-center gap-2">
+          <input
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            placeholder={corporate ? 'Type anything spoken in the meeting to sign…' : '…or type a sentence or lesson line'}
+            className={`min-w-0 flex-1 rounded-xl border px-3.5 py-2 text-sm outline-none transition-colors focus:border-[#5356AD] ${
               corporate
-                ? 'bg-white/5 text-slate-200 ring-1 ring-white/10 hover:bg-white/10'
-                : 'bg-violet-100 text-violet-700 hover:bg-violet-200'
+                ? 'border-[#DED7F1] bg-[#F8F6FF] text-[#27253C] placeholder:text-[#64607D]'
+                : 'border-black/10 bg-white text-slate-800 placeholder:text-slate-400 focus:border-violet-400'
+            }`}
+          />
+          <button
+            type="submit"
+            disabled={isTranslating}
+            aria-label="Translate to ASL"
+            title="Translate to ASL"
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-white transition-colors disabled:opacity-60 ${
+              corporate ? 'bg-[#5356AD] hover:bg-[#434696]' : 'bg-violet-500 hover:bg-violet-600'
             }`}
           >
-            {demo.label}
+            {isTranslating ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            <span className="hidden sm:inline">Sign</span>
           </button>
-        ))}
+        </form>
+
+        {corporate && (
+          <button
+            type="button"
+            onClick={() => setShowDemos((v) => !v)}
+            aria-expanded={showDemos}
+            title="Try a 1-click demo phrase"
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+              showDemos
+                ? 'border-[#5356AD] bg-[#F3F0FF] text-[#5356AD]'
+                : 'border-[#DED7F1] bg-[#FFE589] text-[#4A3800] hover:bg-[#FDDD68]'
+            }`}
+          >
+            <Zap className="h-3.5 w-3.5" />
+            <span>Demos</span>
+          </button>
+        )}
       </div>
 
-      <form onSubmit={submitTyped} className="flex flex-1 items-center gap-2">
-        <input
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-          placeholder={corporate ? '…or type what was said in the meeting' : '…or type a sentence or lesson line'}
-          className={`min-w-0 flex-1 rounded-lg px-3 py-2 text-sm outline-none ring-1 transition focus:ring-2 ${
-            corporate
-              ? 'bg-black/30 text-slate-100 ring-white/10 placeholder:text-slate-500 focus:ring-indigo-400'
-              : 'bg-white text-slate-800 ring-black/10 placeholder:text-slate-400 focus:ring-violet-400'
-          }`}
-        />
-        <button
-          type="submit"
-          disabled={isTranslating}
-          className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-white transition disabled:opacity-60 ${
-            corporate ? 'bg-indigo-500 hover:bg-indigo-400' : 'bg-violet-500 hover:bg-violet-600'
-          }`}
-        >
-          {isTranslating ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          Translate
-        </button>
-      </form>
+      {(!corporate || showDemos) && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-[#ECE7FA] pt-2">
+          <span className="flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-[#5356AD]">
+            <Zap className="h-3 w-3" /> Try:
+          </span>
+          {demos.map((demo, idx) => (
+            <button
+              key={demo.id}
+              type="button"
+              onClick={() => {
+                runDemo(demo);
+                if (corporate) setShowDemos(false);
+              }}
+              title={demo.transcript}
+              className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-colors ${
+                corporate
+                  ? demoChipColors[idx % demoChipColors.length]
+                  : 'bg-violet-100 text-violet-700 hover:bg-violet-200'
+              }`}
+            >
+              {demo.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 
@@ -269,30 +300,26 @@ export default function App() {
 
   return (
     <div
-      className={`min-h-full transition-colors duration-500 ${
+      className={`min-h-full transition-colors duration-300 ${
         corporate
-          ? 'bg-[radial-gradient(ellipse_at_top,_#1e1b4b_0%,_#0b0d12_60%)] text-slate-100'
+          ? 'bg-[#F8F6FF] text-[#27253C]'
           : 'bg-[#fafafa] text-slate-800'
       }`}
     >
-      <div className={corporate ? 'mx-auto flex max-w-[90rem] flex-col gap-6 px-4 py-5 sm:px-6' : 'mx-auto max-w-[865px]'}>
+      <div className={corporate ? 'mx-auto flex max-w-[82rem] flex-col gap-4 px-4 py-4 sm:px-6' : 'mx-auto max-w-[865px]'}>
         {corporate && (
-          <header className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div
-                className={`flex h-10 w-10 items-center justify-center rounded-xl shadow-lg ${
-                  corporate ? 'bg-gradient-to-br from-indigo-500 to-sky-500' : 'bg-gradient-to-br from-violet-500 to-fuchsia-500'
-                }`}
-              >
-                <Hand className="h-5 w-5 text-white" />
+          <header className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#5356AD] text-white">
+                <Hand className="h-4.5 w-4.5" />
               </div>
-              <div className="leading-tight">
-                <h1 className="text-lg font-extrabold tracking-tight">Voice OS</h1>
-                <p className={`text-xs ${corporate ? 'text-slate-400' : 'text-slate-500'}`}>
-                  {corporate
-                    ? 'ASL-first live translation for Zoom, Teams, Meet, Slack & boardrooms'
-                    : 'Say it, see it, sign it: for kids and classrooms'}
-                </p>
+              <div className="flex items-baseline gap-2">
+                <h1 className="font-['Fredoka',ui-rounded,system-ui,sans-serif] text-2xl font-semibold tracking-tight text-[#5356AD]">
+                  sona.
+                </h1>
+                <span className="hidden rounded-full bg-[#A2E5DB] px-2 py-0.5 text-[11px] font-bold text-[#11423B] sm:inline">
+                  Live ASL
+                </span>
               </div>
             </div>
 
@@ -308,7 +335,7 @@ export default function App() {
               allowTabCapture={corporate && state.meetingPlatform !== 'boardroom'}
               tabLabel={`Share ${platformInfo.shortLabel} Tab`}
               micLabel={corporate && state.meetingPlatform === 'boardroom' ? 'Boardroom Mic' : 'Microphone'}
-              variant={corporate ? 'dark' : 'light'}
+              variant="light"
             />
           </header>
         )}
@@ -397,7 +424,7 @@ export default function App() {
           </main>
         )}
 
-        <footer className={`pb-4 text-center text-[11px] ${corporate ? 'text-slate-600' : 'text-slate-400'}`}>
+        <footer className={`pb-4 text-center text-[11px] ${corporate ? 'text-[#64607D]' : 'text-slate-400'}`}>
           Sign animations are simplified approximations. Validate with Deaf ASL users before relying on them.
         </footer>
       </div>
