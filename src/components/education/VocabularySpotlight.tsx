@@ -17,6 +17,9 @@ interface VocabularySpotlightProps {
   rawTranscript: string;
   learnerLevel: LearnerLevel;
   className?: string;
+  showPictures?: boolean;
+  showCaption?: boolean;
+  showSignDetails?: boolean;
 }
 
 function escapeRegExp(s: string): string {
@@ -41,6 +44,9 @@ export default function VocabularySpotlight({
   rawTranscript,
   learnerLevel,
   className = '',
+  showPictures = true,
+  showCaption = true,
+  showSignDetails = true,
 }: VocabularySpotlightProps) {
   const [pinned, setPinned] = useState<string | null>(null);
   const [wordWall, setWordWall] = useState<string[]>([]);
@@ -84,11 +90,11 @@ export default function VocabularySpotlight({
       : [];
 
   return (
-    <div className={`flex flex-col overflow-hidden rounded-3xl bg-white shadow-lg ring-4 ring-white ${className}`}>
-      <div className="flex items-center gap-2 bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2.5 text-white">
+    <div className={`flex flex-col overflow-hidden rounded-3xl border border-[#C3B5FF] bg-white ${className}`}>
+      <div className="flex items-center gap-2 bg-[#5356AD] px-4 py-2.5 text-white">
         <BookOpenText className="h-4 w-4" />
         <h3 className="text-sm font-extrabold tracking-wide">
-          {classroom ? 'Classroom Vocabulary Spotlight' : 'Word Spotlight ✨'}
+          {classroom ? 'Classroom Vocabulary Spotlight' : 'Word Spotlight'}
         </h3>
       </div>
 
@@ -102,35 +108,37 @@ export default function VocabularySpotlight({
         ) : (
           <>
             <div className="flex items-start gap-3">
-              <span className="text-5xl leading-none">{focus.emoji}</span>
+              {showPictures && <span className="text-5xl leading-none" aria-hidden="true">{focus.emoji}</span>}
               <div className="min-w-0">
                 <p className="text-2xl font-black capitalize text-slate-800">{focus.word}</p>
                 <div className="mt-1 flex flex-wrap gap-1.5 text-[10px] font-bold uppercase tracking-wider">
-                  <span className="rounded bg-violet-100 px-1.5 py-0.5 text-violet-700">ASL: {focus.token}</span>
+                  {showSignDetails && <span className="rounded bg-[#C3B5FF] px-1.5 py-0.5 text-slate-800">ASL: {focus.token}</span>}
                   {focus.vocab && classroom && (
-                    <span className="rounded bg-sky-100 px-1.5 py-0.5 text-sky-700">{focus.vocab.partOfSpeech}</span>
+                    <span className="rounded bg-[#A2E5DB] px-1.5 py-0.5 text-sky-700">{focus.vocab.partOfSpeech}</span>
                   )}
                   {focus.vocab && classroom && (
-                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-700">{focus.vocab.category}</span>
+                    <span className="rounded bg-[#FFB4A2] px-1.5 py-0.5 text-amber-700">{focus.vocab.category}</span>
                   )}
-                  {!focus.sign && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">fingerspelled</span>}
+                  {showSignDetails && !focus.sign && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">fingerspelled</span>}
                 </div>
               </div>
             </div>
 
             <p className={`${classroom ? 'text-sm' : 'text-base font-bold'} leading-snug text-slate-700`}>{definition}</p>
 
-            <div className="rounded-xl bg-violet-50 px-3 py-2 text-xs text-slate-600">
-              <span className="font-extrabold text-violet-600">How to sign: </span>
-              {howTo}
-            </div>
+            {showSignDetails && (
+              <div className="rounded-xl bg-[#F8F6FF] px-3 py-2 text-xs text-slate-700">
+                <span className="font-extrabold text-[#5356AD]">How to sign: </span>
+                {howTo}
+              </div>
+            )}
 
-            {classroom && sentenceParts.length > 1 && (
+            {showCaption && classroom && sentenceParts.length > 1 && (
               <p className="text-xs italic text-slate-500">
                 “
                 {sentenceParts.map((part, i) =>
                   i % 2 === 1 ? (
-                    <mark key={i} className="rounded bg-yellow-200 px-0.5 font-bold not-italic text-slate-800">
+                    <mark key={i} className="rounded bg-[#FFE589] px-0.5 font-bold not-italic text-slate-800">
                       {part}
                     </mark>
                   ) : (
@@ -158,10 +166,10 @@ export default function VocabularySpotlight({
                     type="button"
                     onClick={() => setPinned(isFocus && pinned === t ? null : t)}
                     className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold transition ${
-                      isFocus ? 'bg-violet-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-violet-100'
+                      isFocus ? 'bg-[#5356AD] text-white' : 'bg-slate-100 text-slate-600 hover:bg-[#C3B5FF]'
                     }`}
                   >
-                    <span>{d.emoji}</span>
+                    {showPictures && <span aria-hidden="true">{d.emoji}</span>}
                     <span className="capitalize">{d.word}</span>
                     {pinned === t && <Pin className="h-3 w-3" />}
                   </button>
