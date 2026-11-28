@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import { Hand, Mic, MicOff, RotateCcw } from 'lucide-react';
+import { Hand, Mic, MicOff, Moon, RotateCcw } from 'lucide-react';
 import type { LearnerLevel } from '../../types/voiceOs';
 import { getSign } from '../../data/aslSignLibrary';
 import { getVocab } from '../../data/vocabularyGlossary';
@@ -15,6 +15,8 @@ interface EducationKidsStageProps {
   signerViewport: ReactNode;
   learnerLevel: LearnerLevel;
   onLearnerLevelChange: (level: LearnerLevel) => void;
+  darkMode: boolean;
+  onToggleTheme: () => void;
   speakerName: string;
   onReplay?: () => void;
   onPlayExample?: (transcript: string, glossTokens: string[]) => void;
@@ -55,6 +57,8 @@ export default function EducationKidsStage({
   signerViewport,
   learnerLevel,
   onLearnerLevelChange,
+  darkMode,
+  onToggleTheme,
   speakerName,
   onReplay,
   onPlayExample,
@@ -148,6 +152,16 @@ export default function EducationKidsStage({
       <div className="education-lesson">
         <header className="education-brand">
           <h1>sona.</h1>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={darkMode}
+            onClick={onToggleTheme}
+            className="education-theme-toggle"
+          >
+            <Moon aria-hidden="true" size={15} />
+            Dark mode
+          </button>
         </header>
 
         {showCards && (
