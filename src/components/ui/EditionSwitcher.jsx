@@ -1,5 +1,5 @@
 /**
- * PERSON 5 — Header toggle between Corporate and Education modes.
+ * PERSON 5 — Header toggle between Corporate (Work) and Education (Learn) modes.
  */
 import { Briefcase, GraduationCap } from 'lucide-react';
 
@@ -13,7 +13,7 @@ export default function EditionSwitcher({ edition, onChange }) {
     <div
       role="tablist"
       aria-label="Edition"
-      className="inline-grid grid-cols-2 rounded-xl border border-[#DED7F1] bg-white p-1"
+      className="inline-grid h-9 grid-cols-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] p-1"
     >
       {EDITIONS.map(({ value, label, title, Icon }) => {
         const active = edition === value;
@@ -25,10 +25,10 @@ export default function EditionSwitcher({ edition, onChange }) {
             aria-selected={active}
             onClick={() => onChange(value)}
             title={title}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 text-xs font-bold transition-colors ${
               active
-                ? 'bg-[#5356AD] text-white'
-                : 'text-[#55536A] hover:bg-[#F3F0FF] hover:text-[#27253C]'
+                ? 'bg-[var(--app-accent)] text-[var(--app-on-accent)]'
+                : 'text-[var(--app-muted)] hover:bg-[var(--app-surface-2)] hover:text-[var(--app-ink)]'
             }`}
           >
             <Icon className="h-3.5 w-3.5 shrink-0" />

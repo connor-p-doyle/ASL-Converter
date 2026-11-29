@@ -1,25 +1,78 @@
 /**
  * PERSON 4 — Webcam "Try Signing It Back!" practice mirror (kids + classroom).
  *
- * The check is mocked for now (a short "looking…" delay, then success).
- * TODO: plug in MediaPipe Hands / @mediapipe/tasks-vision, read the dominant
- * hand's landmarks, and compare them to getSign(target).keyframes[*].right.shape.
+ * Real camera-based checking: MediaPipe hand landmarks are compared with the
+ * target sign's handshape, starting location and hand count (see
+ * services/signEvaluator.js). The learner gets a live match score and
+ * corrective hints; success is only awarded once the pose actually matches and
+ * is held briefly. Fingerspelled words are checked letter by letter.
+ * Video never leaves the browser.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, CameraOff, PartyPopper, Hand, Star } from 'lucide-react';
+import { Camera, CameraOff, Hand, LoaderCircle, ScanSearch, Square, Star } from 'lucide-react';
 import { getSign } from '../../data/aslSignLibrary';
+import {
+  MATCH_HOLD_MS,
+  MATCH_THRESHOLD,
+  buildPracticeSteps,
+  evaluatePose,
+  loadHandLandmarker,
+} from '../../services/signEvaluator';
 
 const CONFETTI = ['🎉', '⭐', '🌈', '✨', '💜', '🎈'];
+/** Bones drawn on the landmark overlay. */
+const BONES = [
+  [0, 1], [1, 2], [2, 3], [3, 4],
+  [0, 5], [5, 6], [6, 7], [7, 8],
+  [5, 9], [9, 10], [10, 11], [11, 12],
+  [9, 13], [13, 14], [14, 15], [15, 16],
+  [13, 17], [0, 17], [17, 18], [18, 19], [19, 20],
+];
+
+function drawHands(canvas, hands, matched) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const { width, height } = canvas;
+  ctx.clearRect(0, 0, width, height);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = matched ? '#10B981' : '#38BDF8';
+  ctx.fillStyle = '#ffffff';
+  for (const hand of hands) {
+    ctx.beginPath();
+    for (const [a, b] of BONES) {
+      ctx.moveTo(hand[a].x * width, hand[a].y * height);
+      ctx.lineTo(hand[b].x * width, hand[b].y * height);
+    }
+    ctx.stroke();
+    for (const point of hand) {
+      ctx.beginPath();
+      ctx.arc(point.x * width, point.y * height, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
 
 export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' }) {
   const classroom = level === 'classroom';
   const videoRef = useRef(null);
+  const overlayRef = useRef(null);
   const [stream, setStream] = useState(null);
   const [error, setError] = useState(null);
-  const [status, setStatus] = useState('idle');
+  const [tracker, setTracker] = useState('idle');
+  const [checking, setChecking] = useState(false);
+  const [evaluation, setEvaluation] = useState(null);
+  const [stepIndex, setStepIndex] = useState(0);
+  const [success, setSuccess] = useState(false);
   const [stars, setStars] = useState(0);
 
   const sign = targetGloss ? getSign(targetGloss) : undefined;
+  const steps = useMemo(() => (targetGloss ? buildPracticeSteps(targetGloss) : []), [targetGloss]);
+  const step = steps[stepIndex];
+  const fingerspelling = !sign && steps.length > 0;
+
+  // Live values for the detection loop (avoids restarting it every render).
+  const loopRef = useRef({ steps, stepIndex, onSuccess, targetGloss });
+  loopRef.current = { steps, stepIndex, onSuccess, targetGloss };
 
   // Attach the stream to the <video>.
   useEffect(() => {
@@ -30,10 +83,94 @@ export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' 
   useEffect(() => () => stream?.getTracks().forEach((t) => t.stop()), [stream]);
 
   // New word → new attempt.
-  useEffect(() => setStatus('idle'), [targetGloss]);
+  useEffect(() => {
+    setStepIndex(0);
+    setSuccess(false);
+    setEvaluation(null);
+  }, [targetGloss]);
+
+  // Detection loop: runs only while checking with the camera on.
+  useEffect(() => {
+    if (!checking || !stream) return;
+    let landmarker = null;
+    let raf = 0;
+    let cancelled = false;
+    let lastVideoTime = -1;
+    let matchedSince = 0;
+    let lastUiUpdate = 0;
+
+    const tick = () => {
+      if (cancelled) return;
+      const video = videoRef.current;
+      const canvas = overlayRef.current;
+      const { steps: liveSteps, stepIndex: liveIndex } = loopRef.current;
+      const liveStep = liveSteps[liveIndex];
+      if (landmarker && video && liveStep && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+        lastVideoTime = video.currentTime;
+        const now = performance.now();
+        const result = landmarker.detectForVideo(video, now);
+        const aspect = (video.videoWidth || 4) / (video.videoHeight || 3);
+        const evalResult = evaluatePose(result.landmarks, aspect, liveStep);
+        const matched = evalResult.score >= MATCH_THRESHOLD;
+
+        if (canvas) {
+          if (canvas.width !== video.videoWidth) canvas.width = video.videoWidth;
+          if (canvas.height !== video.videoHeight) canvas.height = video.videoHeight;
+          drawHands(canvas, result.landmarks, matched);
+        }
+
+        if (matched) {
+          matchedSince ||= now;
+          if (now - matchedSince >= MATCH_HOLD_MS) {
+            matchedSince = 0;
+            if (liveIndex + 1 < liveSteps.length) {
+              setStepIndex(liveIndex + 1); // next fingerspelled letter
+            } else {
+              setSuccess(true);
+              setChecking(false);
+              setStars((n) => n + 1);
+              const { onSuccess: done, targetGloss: gloss } = loopRef.current;
+              if (gloss) done?.(gloss);
+            }
+          }
+        } else {
+          matchedSince = 0;
+        }
+
+        if (now - lastUiUpdate > 120) {
+          lastUiUpdate = now;
+          setEvaluation(evalResult);
+        }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+
+    setTracker((t) => (t === 'ready' ? t : 'loading'));
+    loadHandLandmarker()
+      .then((lm) => {
+        if (cancelled) return;
+        landmarker = lm;
+        setTracker('ready');
+        raf = requestAnimationFrame(tick);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setTracker('error');
+        setChecking(false);
+        setError('Could not load the hand tracker. Check your internet connection and try again.');
+      });
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      const canvas = overlayRef.current;
+      canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+    };
+  }, [checking, stream]);
 
   const toggleCamera = async () => {
     if (stream) {
+      setChecking(false);
       setStream(null);
       return;
     }
@@ -46,14 +183,16 @@ export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' 
     }
   };
 
-  const checkSign = () => {
-    if (!targetGloss || status === 'checking') return;
-    setStatus('checking');
-    window.setTimeout(() => {
-      setStatus('success');
-      setStars((n) => n + 1);
-      onSuccess?.(targetGloss);
-    }, 1800);
+  const toggleChecking = () => {
+    if (checking) {
+      setChecking(false);
+      return;
+    }
+    setError(null);
+    setSuccess(false);
+    setEvaluation(null);
+    setStepIndex(0);
+    setChecking(true);
   };
 
   const confetti = useMemo(
@@ -72,6 +211,18 @@ export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [stars],
   );
+
+  const percent = evaluation ? Math.round(evaluation.score * 100) : 0;
+  const hint = evaluation?.hints[0];
+  const statusLine = !stream
+    ? 'Turn on your camera to get feedback.'
+    : tracker === 'loading'
+      ? 'Loading the hand tracker…'
+      : !checking
+        ? success
+          ? 'You matched the sign!'
+          : 'Press “Check my sign” and hold the sign steady.'
+        : hint ?? 'Looks right — hold it…';
 
   return (
     <div className={`rounded-3xl bg-white p-5 shadow-lg ring-1 ring-black/5 ${classroom ? 'font-sans' : 'font-kids'}`}>
@@ -92,8 +243,27 @@ export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' 
               <span className="text-6xl">{sign?.kid?.emoji ?? '🤟'}</span>
               <span className="mt-2 text-2xl font-black text-slate-800">{sign?.english ?? targetGloss.toLowerCase()}</span>
               <p className="mt-1 text-sm font-semibold text-slate-500">
-                {sign?.howTo ?? `Fingerspell it: ${targetGloss.split('').join('-')}`}
+                {sign?.howTo ?? `Fingerspell it: ${steps.map((s) => s.label).join('-')}`}
               </p>
+              {fingerspelling && (
+                <div className="mt-3 flex flex-wrap justify-center gap-1" aria-label="Letters to sign">
+                  {steps.map((s, i) => (
+                    <span
+                      key={`${s.label}-${i}`}
+                      className={`grid h-7 w-7 place-items-center rounded-md text-sm font-extrabold ${
+                        success || i < stepIndex
+                          ? 'bg-emerald-500 text-white'
+                          : i === stepIndex && checking
+                            ? 'bg-violet-500 text-white'
+                            : 'bg-white text-slate-500'
+                      }`}
+                    >
+                      {s.label}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {step?.twoHanded && <p className="mt-2 text-xs font-bold text-slate-500">Uses both hands</p>}
             </>
           ) : (
             <p className="text-base font-bold text-slate-400">Say a sentence first, then practise a word here.</p>
@@ -103,7 +273,10 @@ export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' 
         {/* Mirror */}
         <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-slate-900">
           {stream ? (
-            <video ref={videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
+            <>
+              <video ref={videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
+              <canvas ref={overlayRef} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full -scale-x-100 object-cover" />
+            </>
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-2 text-slate-400">
               <CameraOff className="h-10 w-10" />
@@ -111,16 +284,35 @@ export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' 
             </div>
           )}
 
-          {status === 'checking' && (
-            <div className="absolute inset-0 flex items-center justify-center bg-violet-600/40 text-2xl font-black text-white">
-              Looking… 👀
+          {checking && tracker === 'loading' && (
+            <div className="absolute inset-0 flex items-center justify-center gap-2 bg-slate-900/60 text-lg font-bold text-white">
+              <LoaderCircle className="h-5 w-5 animate-spin" /> Loading hand tracker…
             </div>
           )}
 
-          {status === 'success' && (
+          {checking && tracker === 'ready' && evaluation && (
+            <div className="absolute inset-x-3 bottom-3 rounded-xl bg-slate-900/75 px-3 py-2 text-white backdrop-blur">
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span>
+                  {fingerspelling && step ? `Letter ${step.label} · ` : ''}Match
+                </span>
+                <span className="tabular-nums">{percent}%</span>
+              </div>
+              <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/20">
+                <div
+                  className={`h-full rounded-full transition-[width] duration-150 ${
+                    evaluation.score >= MATCH_THRESHOLD ? 'bg-emerald-400' : evaluation.score >= 0.55 ? 'bg-amber-400' : 'bg-rose-400'
+                  }`}
+                  style={{ width: `${percent}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {success && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-emerald-400/30">
               <span className="animate-pop-in rounded-2xl bg-white px-5 py-3 text-2xl font-black text-emerald-600 shadow-xl">
-                {classroom ? 'Nice signing! ✅' : 'Amazing! 🎉'}
+                {classroom ? 'Sign matched ✅' : 'You did it! 🎉'}
               </span>
               {confetti.map((c, i) => (
                 <span key={`${stars}-${i}`} className="absolute animate-confetti text-2xl" style={c.style}>
@@ -132,9 +324,12 @@ export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' 
         </div>
       </div>
 
-      {error && <p className="mt-2 text-sm font-bold text-rose-500">{error}</p>}
+      <p role="status" aria-live="polite" className="mt-3 text-sm font-bold text-slate-600">
+        {statusLine}
+      </p>
+      {error && <p className="mt-1 text-sm font-bold text-rose-500">{error}</p>}
 
-      <div className="mt-4 flex flex-wrap gap-3">
+      <div className="mt-3 flex flex-wrap gap-3">
         <button
           type="button"
           onClick={toggleCamera}
@@ -145,14 +340,17 @@ export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' 
         </button>
         <button
           type="button"
-          onClick={checkSign}
-          disabled={!targetGloss || status === 'checking'}
+          onClick={toggleChecking}
+          disabled={!targetGloss || !stream || steps.length === 0}
           className="flex items-center gap-2 rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500 px-5 py-2 font-extrabold text-white shadow-md transition hover:scale-105 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:scale-100"
         >
-          <PartyPopper className="h-5 w-5" />
-          {stream ? 'Check my sign!' : 'I did it!'}
+          {checking ? <Square className="h-5 w-5" /> : <ScanSearch className="h-5 w-5" />}
+          {checking ? 'Stop checking' : 'Check my sign'}
         </button>
       </div>
+      <p className="mt-2 text-xs font-semibold text-slate-500">
+        Checks your handshape and where you start the sign (not the movement). Video stays on this device.
+      </p>
     </div>
   );
 }

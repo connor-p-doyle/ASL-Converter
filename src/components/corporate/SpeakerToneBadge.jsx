@@ -48,14 +48,14 @@ export default function SpeakerToneBadge({
         {isLive && (
           <span
             aria-label="Live"
-            className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[#10B981] ring-2 ring-white"
+            className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[#10B981] ring-2 ring-[var(--app-surface)]"
           />
         )}
       </div>
 
       <div className="flex flex-col leading-tight">
-        <span className="text-sm font-bold text-[#27253C]">{speakerName}</span>
-        <span className="text-[11px] font-medium text-[#64607D]">
+        <span className="text-sm font-bold text-[var(--app-ink)]">{speakerName}</span>
+        <span className="text-[11px] font-medium text-[var(--app-muted)]">
           {isLive ? 'Live' : 'Ready'}
           {platformLabel ? ` · ${platformLabel}` : ''}
         </span>

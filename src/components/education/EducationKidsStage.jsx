@@ -1,16 +1,28 @@
+/**
+ * PERSON 4 — Education (Learn) stage.
+ *
+ * Lives inside the shared app shell (same top bar, container width and theme as
+ * Work). Keeps Education's own character: colourful word cards with ASL sign
+ * visuals, the lip-reading + caption panel, and the learning-tools sidebar.
+ */
 import { useId, useState } from 'react';
-import { Hand, Mic, MicOff, Moon, RotateCcw } from 'lucide-react';
+import { Baby, GraduationCap, Mic, MicOff, RotateCcw } from 'lucide-react';
 import { getSign } from '../../data/aslSignLibrary';
 import { getVocab } from '../../data/vocabularyGlossary';
 import VocabularySpotlight from './VocabularySpotlight';
+import SignIllustration from './SignIllustration';
 import './education.css';
 
 const DISPLAY_OPTIONS = [
   { key: 'signs', label: 'Signs' },
-  { key: 'lips', label: 'Lips' },
   { key: 'pictures', label: 'Pictures' },
   { key: 'words', label: 'Words' },
   { key: 'captions', label: 'Captions' },
+];
+
+const LEVELS = [
+  { value: 'kids', label: 'Young kids', Icon: Baby },
+  { value: 'classroom', label: 'Classroom', Icon: GraduationCap },
 ];
 
 const EXAMPLE_WORDS = [
@@ -20,7 +32,7 @@ const EXAMPLE_WORDS = [
 ];
 const EXAMPLE_TRANSCRIPT = 'I love dogs.';
 
-const CARD_COLORS = ['bg-[#FFB4A2]', 'bg-[#A2E5DB]', 'bg-[#FFE589]', 'bg-[#C3B5FF]'];
+const CARD_COLORS = ['edu-card-coral', 'edu-card-mint', 'edu-card-sun', 'edu-card-lilac'];
 
 export default function EducationKidsStage({
   glossTokens,
@@ -31,24 +43,18 @@ export default function EducationKidsStage({
   signerViewport,
   learnerLevel,
   onLearnerLevelChange,
-  darkMode,
-  onToggleTheme,
   speakerName,
   onReplay,
   onPlayExample,
   onToggleListening,
   isListening = false,
   listeningError,
-  onExitEducation,
-  lessonOptions,
   renderWordSign,
-  lipViewport,
-  lipActiveTokenIndex,
 }) {
   const settingsId = useId();
   const [settingsOpen, setSettingsOpen] = useState(true);
   const [display, setDisplay] = useState({
-    signs: true, lips: true, pictures: true, words: true, captions: true,
+    signs: true, pictures: true, words: true, captions: true,
   });
   const classroom = learnerLevel === 'classroom';
   const showExample = !classroom && !rawTranscript && !interimTranscript && glossTokens.length === 0;
@@ -59,11 +65,10 @@ export default function EducationKidsStage({
     const vocab = getVocab(token);
     return {
       token,
-      word: vocab?.word ?? sign?.english ?? token.toLowerCase(),
+      word: vocab?.word ?? sign?.english.split('/')[0].trim() ?? token.toLowerCase(),
     };
   });
-  const playbackIndex = display.lips ? lipActiveTokenIndex ?? activeTokenIndex : activeTokenIndex;
-  const highlightedIndex = showExample ? 1 : playbackIndex;
+  const highlightedIndex = showExample ? 1 : activeTokenIndex;
   const transcript = showExample ? EXAMPLE_TRANSCRIPT : rawTranscript;
   const playLabel = showExample ? 'Play sample signs' : 'Replay signs';
   const showCards = display.signs || display.words;
@@ -86,17 +91,22 @@ export default function EducationKidsStage({
 
   return (
     <div className="education-stage">
-      <aside aria-label="Education sidebar" className="education-sidebar">
-        <nav aria-label="Sona editions" className="education-editions">
-          <button
-            type="button"
-            aria-current="page"
-            onClick={() => onLearnerLevelChange('kids')}
-          >
-            Education
-          </button>
-          {onExitEducation && <button type="button" onClick={onExitEducation}>Corporate</button>}
-        </nav>
+      <aside aria-label="Learning tools" className="education-sidebar">
+        <div role="radiogroup" aria-label="Learner level" className="education-levels">
+          {LEVELS.map(({ value, label, Icon }) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={learnerLevel === value}
+              onClick={() => onLearnerLevelChange(value)}
+            >
+              <Icon aria-hidden="true" size={15} />
+              {label}
+            </button>
+          ))}
+        </div>
+
         <section aria-label="Display settings" className="education-settings">
           <button
             type="button"
@@ -126,30 +136,9 @@ export default function EducationKidsStage({
       </aside>
 
       <div className="education-lesson">
-        <header className="education-brand">
-          <h1>
-            <img
-              src={`${import.meta.env.BASE_URL}education/sona-logo.png`}
-              alt="Sona — Empowering Deaf Communities"
-              width={677}
-              height={369}
-            />
-          </h1>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={darkMode}
-            onClick={onToggleTheme}
-            className="education-theme-toggle"
-          >
-            <Moon aria-hidden="true" size={15} />
-            Dark mode
-          </button>
-        </header>
-
         {showCards && (
           <section aria-label="Word cards">
-            {words.length === 0 && <p className="py-4">Speak or open Lesson options to add words.</p>}
+            {words.length === 0 && <p className="education-empty">Speak, or type a lesson line above, to add words.</p>}
             <ul className="education-cards" aria-label="Words in signing order">
               {words.map(({ token, word }, index) => (
                 <li
@@ -158,41 +147,41 @@ export default function EducationKidsStage({
                   className={`education-card ${CARD_COLORS[index % CARD_COLORS.length]}`}
                 >
                   {display.signs && (
-                    <div className="education-sign" aria-label={`ASL sign for ${word}`}>
-                      {(!showExample && renderWordSign?.({ token, index, active: index === activeTokenIndex }))
-                        || <Hand aria-hidden="true" size={24} />}
+                    <div className="education-sign">
+                      {renderWordSign?.({ token, index, active: index === activeTokenIndex }) ?? (
+                        <SignIllustration token={token} word={word} />
+                      )}
                     </div>
                   )}
                   {display.words && <h3>{word}</h3>}
                 </li>
               ))}
             </ul>
-            {classroom && display.pictures && kidVisualPrompt && <p className="mt-3 text-sm">{kidVisualPrompt}</p>}
+            {classroom && display.pictures && kidVisualPrompt && <p className="education-prompt">{kidVisualPrompt}</p>}
           </section>
         )}
 
-        <section hidden={!display.lips && !display.captions} aria-label="Lip animation and captions" className="education-mouth-panel">
-          <div hidden={!display.lips} className="education-mouth-area">
-            {lipViewport ?? (
-              <div className="education-lips" role="img" aria-label="Lips illustration">
-                <span />
-              </div>
-            )}
-          </div>
-          {display.captions && (
+        {display.captions && (
+          <section aria-label="Captions" className="education-caption-panel">
             <p aria-label={saidLabel} className="education-caption">
               {spokenWords.map((part, index) => index === captionIndex
                 ? <mark key={index}>{part}</mark>
                 : part)}
-              {interimTranscript && <span className="text-slate-600">{transcript && ' '}{interimTranscript}</span>}
-              {!transcript && !interimTranscript && <span className="text-sm text-slate-600">Captions appear when you speak.</span>}
+              {interimTranscript && <span className="education-interim">{transcript && ' '}{interimTranscript}</span>}
+              {!transcript && !interimTranscript && <span className="education-hint">Captions appear when you speak.</span>}
             </p>
-          )}
-        </section>
+          </section>
+        )}
 
         <div className="education-actions">
           {onToggleListening && (
-            <button type="button" onClick={onToggleListening} aria-pressed={isListening} aria-label={isListening ? 'Stop listening' : 'Start listening'} title={isListening ? 'Stop listening' : 'Start listening'}>
+            <button
+              type="button"
+              onClick={onToggleListening}
+              aria-pressed={isListening}
+              aria-label={isListening ? 'Stop listening' : 'Start listening'}
+              title={isListening ? 'Stop listening' : 'Start listening'}
+            >
               {isListening ? <MicOff aria-hidden="true" size={20} /> : <Mic aria-hidden="true" size={20} />}
             </button>
           )}
@@ -211,26 +200,11 @@ export default function EducationKidsStage({
             </button>
           )}
         </div>
-        {listeningError && <p role="alert" className="text-center text-sm text-rose-800">{listeningError}</p>}
+        {listeningError && <p role="alert" className="education-error">{listeningError}</p>}
 
-        <details className="education-options">
-          <summary className="education-disclosure-button">Lesson options</summary>
-          <div className="mt-3 grid gap-3">
-            <button
-              type="button"
-              onClick={() => onLearnerLevelChange(classroom ? 'kids' : 'classroom')}
-              className="justify-self-start rounded-lg border border-[#C3B5FF] px-3 py-2 text-sm"
-            >
-              {classroom ? 'Switch to Young Kids' : 'Switch to Classroom'}
-            </button>
-            {lessonOptions}
-            <details hidden={!display.signs || Boolean(renderWordSign)}>
-              <summary>Show ASL signer</summary>
-              <div className="relative mt-2 h-64 overflow-hidden rounded-xl bg-[#C3B5FF]">
-                {signerViewport}
-              </div>
-            </details>
-          </div>
+        <details className="education-options" hidden={!display.signs}>
+          <summary className="education-disclosure-button">Show 3D signer</summary>
+          <div className="education-signer">{signerViewport}</div>
         </details>
 
         <div hidden={!classroom}>
