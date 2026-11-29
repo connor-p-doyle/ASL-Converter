@@ -1,6 +1,6 @@
 # Voice OS
 
-ASL-first real-time translation overlay (Vite + React + TypeScript + Tailwind v4 + Three.js).
+ASL-first real-time translation overlay (Vite + React + JavaScript + Tailwind v4 + Three.js).
 
 - **Corporate Edition:** any meeting platform (Zoom, Microsoft Teams, Google Meet, Slack Huddles via a shared browser tab, or a live boardroom mic) → transcript → ASL gloss (Time-Topic-Comment) + tone tag → 3D signing avatar + fingerspelling fallback, plus a live **Extracted Action Items** sidebar.
 - **Education & Kids Edition:** young kids or classroom lessons → signing avatar, illustrated story/lesson scene, **Classroom Vocabulary Spotlight** with a word wall, webcam "sign it back" practice.
@@ -22,40 +22,40 @@ Then open the local URL that `npm run dev` prints (usually http://localhost:5173
 ## Team File Ownership (Do Not Edit Outside Your Assigned Files)
 
 **Track 1 — Audio & AI Engine**
-- `src/services/speechStream.ts`
-- `src/services/aslGlossEngine.ts`
-- `src/components/ui/AudioSourcePicker.tsx`
+- `src/services/speechStream.js`
+- `src/services/aslGlossEngine.js`
+- `src/components/ui/AudioSourcePicker.jsx`
 - `backend/` (Python API for Claude gloss and meeting-tab transcription)
 - `.env.local` (copied from `.env.example`; never committed)
 
 **Track 2 — 3D Avatar & Sign Library**
-- `src/components/avatar/AslAvatarCanvas.tsx`
-- `src/components/avatar/FingerspellCard.tsx`
-- `src/data/aslSignLibrary.ts` (the ASL sign dictionary)
+- `src/components/avatar/AslAvatarCanvas.jsx`
+- `src/components/avatar/FingerspellCard.jsx`
+- `src/data/aslSignLibrary.js` (the ASL sign dictionary)
 
 **Track 3 — Corporate Edition**
-- `src/components/corporate/` (`CorporateWorkspace.tsx`, `SpeakerToneBadge.tsx`, `ActionItemsCard.tsx`)
-- `src/services/actionItemExtractor.ts`
-- `src/data/meetingPlatforms.ts`
+- `src/components/corporate/` (`CorporateWorkspace.jsx`, `SpeakerToneBadge.jsx`, `ActionItemsCard.jsx`)
+- `src/services/actionItemExtractor.js`
+- `src/data/meetingPlatforms.js`
 
 **Track 4 — Education & Kids Edition**
-- `src/components/education/` (`EducationKidsStage.tsx`, `VocabularySpotlight.tsx`, `PracticeMirror.tsx`)
-- `src/data/vocabularyGlossary.ts`
+- `src/components/education/` (`EducationKidsStage.jsx`, `VocabularySpotlight.jsx`, `PracticeMirror.jsx`)
+- `src/data/vocabularyGlossary.js`
 
 **Track 5 — Integration & Demo Lead**
-- `src/App.tsx`
-- `src/types/voiceOs.ts`
-- `src/services/demoCache.ts`
-- `src/components/ui/EditionSwitcher.tsx`
+- `src/App.jsx`
+- `src/types/voiceOs.js`
+- `src/services/demoCache.js`
+- `src/components/ui/EditionSwitcher.jsx`
 
-The avatar is passed into the Corporate and Education layouts as a `signerViewport` slot, so Tracks 3 and 4 never edit avatar code. `src/types/voiceOs.ts` is the shared contract every track depends on: ask Track 5 before changing it.
+The avatar is passed into the Corporate and Education layouts as a `signerViewport` slot, so Tracks 3 and 4 never edit avatar code. `src/types/voiceOs.js` defines the app's initial state. Ask Track 5 before changing it.
 
 ## Setup
 
 ```bash
 npm install
 npm run dev
-npm run build                # tsc -b && vite build
+npm run build
 ```
 
 Use Chrome or Edge. Typed input and demos work with the local gloss engine. Mic captions use the browser's Web Speech API.
@@ -66,7 +66,9 @@ Run the Python API to enable Claude gloss, meeting-tab transcription, or both. F
 
 - For Claude gloss, set `TRACK1_LLM_API_KEY` and `VITE_TRACK1_LLM_ENABLED=true`.
 - For meeting-tab transcription, set `TRACK1_STT_API_KEY` and `VITE_TRACK1_STT_ENABLED=true`. Choose **Share tab audio** in the browser's share dialog. The service defaults to `whisper-1` and accepts `TRACK1_STT_MODEL` and `TRACK1_STT_API_URL` overrides for compatible providers.
-- If you used the previous setup, replace the `VITE_` prefix on `VITE_LLM_API_KEY`, `VITE_STT_API_KEY`, and `VITE_STT_API_URL` with `TRACK1_`. The `VITE_TRACK1_*` settings are public.
+- If you used the previous setup, replace the `VITE_` prefix on `VITE_LLM_API_KEY`, `VITE_STT_API_KEY`, and `VITE_STT_API_URL` with `TRACK1_`.
+
+Keep provider API keys in the Python environment or the Git-ignored `.env.local`. The public browser settings are `VITE_TRACK1_API_URL`, `VITE_TRACK1_LLM_ENABLED`, `VITE_TRACK1_STT_ENABLED`, and `VITE_EDU_OPENVERSE`.
 
 Create and activate a virtual environment before installing the Python dependencies. In PowerShell, use `.venv\Scripts\python.exe` in place of `python` for the last two commands.
 
@@ -86,12 +88,12 @@ speechStream (final phrase) ─▶ App.translate()
    ├─ demoCache.findCachedResult()   instant, offline
    └─ aslGlossEngine.convertToGloss() → Python API → Claude JSON, with local mockGloss() fallback
         ▼                              (Corporate) actionItemExtractor → actionItems
-VoiceOsState { aslGlossTokens, facialCue, emotionTag, kidVisualPrompt, … }
+App state { aslGlossTokens, facialCue, emotionTag, kidVisualPrompt, … }
         ▼
 AslAvatarCanvas ─ onTokenChange ─▶ gloss-track highlight, FingerspellCard, word cards, Vocabulary Spotlight
 ```
 
 ## Notes
 
-- The gloss engine uses `claude-opus-5-5` at `low` effort with server-side refusal fallback. `GLOSS_MODEL` in `src/services/aslGlossEngine.ts` supplies the frontend label and should match the Python service's model.
+- The gloss engine uses `claude-opus-5-5` at `low` effort with server-side refusal fallback. `GLOSS_MODEL` in `src/services/aslGlossEngine.js` supplies the frontend label and should match the Python service's model.
 - Sign keyframes are simplified approximations. Check them with Deaf ASL users.

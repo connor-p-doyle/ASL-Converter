@@ -6,7 +6,6 @@
  * "we need to…"), then pulls out the owner, the task, and a due phrase.
  * Swap in an LLM call later if you need fuzzier extraction.
  */
-import type { ActionItem, EmotionTag } from '../types/voiceOs';
 
 /** The phrase that introduces the task; the task text starts right after it. */
 const TRIGGER_RE =
@@ -28,15 +27,15 @@ const NOT_NAMES = new Set([
   'Today', 'Tomorrow', 'This', 'That', 'It', 'We', 'You', 'They', 'He', 'She', 'Please', 'Just', 'Now', 'Next',
 ]);
 
-function normalize(text: string): string {
+function normalize(text) {
   return text.replace(/[’‘]/g, "'").replace(/[—–]/g, ', ').replace(/\s+/g, ' ').trim();
 }
 
-function capitalize(s: string): string {
+function capitalize(s) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-function findOwner(clause: string, speaker: string): string {
+function findOwner(clause, speaker) {
   const named = clause.match(/^([A-Z][a-z]+),/) ?? clause.match(/\b([A-Z][a-z]+)\s+(?:will|'ll|needs to|should|must|has to|is going to|can)\b/);
   if (named && !NOT_NAMES.has(named[1])) return named[1];
   if (/\bI(?:'ll|'m going to| will| need to| have to| am going to| can| should)\b/.test(clause)) {
@@ -47,7 +46,7 @@ function findOwner(clause: string, speaker: string): string {
   return 'Unassigned';
 }
 
-function extractFromClause(rawClause: string, speaker: string, emotionTag: EmotionTag): Omit<ActionItem, 'id' | 'createdAt'> | null {
+function extractFromClause(rawClause, speaker, emotionTag) {
   // Drop short lead-ins like "Quick huddle:" or "Okay, final decision:".
   const clause = rawClause.replace(/^[^:]{0,40}:\s*/, '').trim();
   if (!clause) return null;
@@ -61,7 +60,7 @@ function extractFromClause(rawClause: string, speaker: string, emotionTag: Emoti
   if (!trigger) return null;
 
   let task = clause.slice(trigger.index + trigger[0].length);
-  let due: string | null = null;
+  let due = null;
   const dueMatch = DUE_RE.exec(task);
   if (dueMatch) {
     due = capitalize(dueMatch[0].trim());
@@ -88,10 +87,10 @@ function extractFromClause(rawClause: string, speaker: string, emotionTag: Emoti
 let counter = 0;
 
 /** Returns zero or more action items found in one finalized transcript. */
-export function extractActionItems(transcript: string, speaker: string, emotionTag: EmotionTag): ActionItem[] {
+export function extractActionItems(transcript, speaker, emotionTag) {
   const text = normalize(transcript);
   const sentences = text.split(/(?<=[.!?])\s+/);
-  const items: ActionItem[] = [];
+  const items = [];
   for (const sentence of sentences) {
     // "I'll share the notes and we need to finish the review" → two clauses.
     const clauses = sentence.split(/,?\s+and\s+(?=(?:I|[Ww]e|[Yy]ou|[Tt]hey|[A-Z][a-z]+)\b)|;\s*/);
@@ -104,8 +103,8 @@ export function extractActionItems(transcript: string, speaker: string, emotionT
 }
 
 /** Appends new items, skipping ones already on the list (same owner + text). */
-export function mergeActionItems(existing: ActionItem[], incoming: ActionItem[]): ActionItem[] {
-  const key = (a: ActionItem) => `${a.owner.toLowerCase()}::${a.text.toLowerCase()}`;
+export function mergeActionItems(existing, incoming) {
+  const key = (a) => `${a.owner.toLowerCase()}::${a.text.toLowerCase()}`;
   const seen = new Set(existing.map(key));
   const fresh = incoming.filter((a) => !seen.has(key(a)));
   return fresh.length ? [...existing, ...fresh] : existing;

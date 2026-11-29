@@ -6,26 +6,11 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-type Finger = 'ext' | 'half' | 'fold';
-type FingerIndex = 0 | 1 | 2 | 3;
-type Thumb = 'out' | 'side' | 'across' | 'tucked' | 'curve' | FingerIndex;
+const E = 'ext';
+const H = 'half';
+const F = 'fold';
 
-interface LetterShape {
-  /** index, middle, ring, pinky */
-  f: [Finger, Finger, Finger, Finger];
-  thumb: Thumb;
-  orient?: 'up' | 'side' | 'down';
-  variant?: 'spread' | 'crossed';
-  motion?: 'j' | 'z';
-  tuckAfter?: 0 | 1 | 2;
-  hint: string;
-}
-
-const E: Finger = 'ext';
-const H: Finger = 'half';
-const F: Finger = 'fold';
-
-export const MANUAL_ALPHABET: Record<string, LetterShape> = {
+export const MANUAL_ALPHABET = {
   A: { f: [F, F, F, F], thumb: 'side', hint: 'Fist, thumb resting beside the index' },
   B: { f: [E, E, E, E], thumb: 'across', hint: 'Flat hand, thumb folded across the palm' },
   C: { f: [H, H, H, H], thumb: 'curve', hint: 'Curve the whole hand into a C' },
@@ -55,7 +40,7 @@ export const MANUAL_ALPHABET: Record<string, LetterShape> = {
 };
 
 // Use the outward-facing forms for digits within a fingerspelled sequence.
-const NUMBER_HANDSHAPES: Record<string, LetterShape> = {
+const NUMBER_HANDSHAPES = {
   '0': { f: [H, H, H, H], thumb: 0, hint: 'Touch all four fingertips to your thumb to form an oval.' },
   '1': { f: [E, F, F, F], thumb: 'across', hint: 'Raise your index finger and fold the others in.' },
   '2': { f: [E, E, F, F], thumb: 'across', variant: 'spread', hint: 'Raise and spread your index and middle fingers.' },
@@ -73,7 +58,7 @@ const FINGERS = [
   { x: 22, length: 36 },
   { x: 31, length: 32 },
   { x: 40, length: 26 },
-] as const;
+];
 const THEMES = {
   light: {
     surface: 'bg-linear-to-br from-[#2A2139]/95 to-[#1E293B]/95',
@@ -93,12 +78,10 @@ const THEMES = {
     subtitle: 'text-[#BAE6FD]',
     hand: { fill: '#BAD8F5', shade: '#81A9CB', outline: '#2B4567', motion: '#7DD3FC' },
   },
-} as const;
-
-type CardVariant = keyof typeof THEMES;
+};
 
 // English syllable boundaries for common captions and spellings with ambiguous vowel groups.
-const SYLLABLE_BREAKS: Readonly<Record<string, readonly number[]>> = {
+const SYLLABLE_BREAKS = {
   accessibility: [2, 5, 7, 10, 11],
   agree: [1],
   classroom: [5],
@@ -119,7 +102,7 @@ const SYLLABLE_BREAKS: Readonly<Record<string, readonly number[]>> = {
   welcome: [3],
 };
 
-function approximateSyllableBreaks(word: string): number[] {
+function approximateSyllableBreaks(word) {
   const vowels = Array.from(word.matchAll(/[aeiouy]+/g));
   const final = vowels.at(-1);
   const silentEnding = (word.endsWith('e') && !/[^aeiouy]le$/.test(word)) || /[^td]ed$/.test(word);
@@ -132,7 +115,7 @@ function approximateSyllableBreaks(word: string): number[] {
   });
 }
 
-function syllableGuide(word: string): string {
+function syllableGuide(word) {
   const normalized = word.toLowerCase();
   const breaks = Object.hasOwn(SYLLABLE_BREAKS, normalized)
     ? SYLLABLE_BREAKS[normalized] ?? []
@@ -145,7 +128,7 @@ function syllableGuide(word: string): string {
   }).join('·');
 }
 
-function LipSubtitle({ word, variant }: { word: string; variant: CardVariant }) {
+function LipSubtitle({ word, variant }) {
   const caption = word.trim().replace(/\s+/g, ' ');
   if (!/[\p{L}\p{N}]/u.test(caption)) return null;
 
@@ -163,7 +146,7 @@ function LipSubtitle({ word, variant }: { word: string; variant: CardVariant }) 
   );
 }
 
-function getHandshape(character: string): LetterShape | undefined {
+function getHandshape(character) {
   const key = character.toUpperCase();
   if (!/^[A-Z0-9]$/.test(key)) return undefined;
   return MANUAL_ALPHABET[key] ?? NUMBER_HANDSHAPES[key];
@@ -173,10 +156,6 @@ export function LetterHandSvg({
   letter,
   size = 72,
   variant = 'dark',
-}: {
-  letter: string;
-  size?: number;
-  variant?: CardVariant;
 }) {
   const shape = getHandshape(letter);
   const theme = THEMES[variant];
@@ -260,21 +239,6 @@ export function LetterHandSvg({
   );
 }
 
-interface FingerspellCardProps {
-  word: string;
-  /** Controlled letter index; omit to let `autoPlay` drive it. */
-  activeIndex?: number;
-  autoPlay?: boolean;
-  intervalMs?: number;
-  /** `light` is Education's warm palette and `dark` is Corporate's cool palette. */
-  variant?: CardVariant;
-  /** Replace handshapes with a syllable guide in Read Lips mode. */
-  viewMode?: 'both' | 'sign' | 'lips';
-  compact?: boolean;
-  /** Show only the sequence, for use beside the 3D hands. */
-  inline?: boolean;
-}
-
 export default function FingerspellCard({
   word,
   autoPlay = true,
@@ -282,7 +246,7 @@ export default function FingerspellCard({
   variant = 'dark',
   viewMode = 'both',
   ...props
-}: FingerspellCardProps) {
+}) {
   const spelling = useMemo(() => word.toUpperCase().replace(/[^A-Z0-9]/g, ''), [word]);
   if (viewMode === 'lips') return <LipSubtitle word={word} variant={variant} />;
   if (spelling.length === 0) return null;
@@ -302,12 +266,6 @@ export default function FingerspellCard({
   );
 }
 
-interface FingerspellSequenceProps extends Pick<FingerspellCardProps, 'activeIndex' | 'variant' | 'compact' | 'inline'> {
-  spelling: string;
-  delay: number;
-  playing: boolean;
-}
-
 function FingerspellSequence({
   spelling,
   delay,
@@ -316,9 +274,9 @@ function FingerspellSequence({
   variant = 'dark',
   compact = false,
   inline = false,
-}: FingerspellSequenceProps) {
+}) {
   const [tick, setTick] = useState(0);
-  const stripRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef(null);
   const length = spelling.length;
 
   useEffect(() => {

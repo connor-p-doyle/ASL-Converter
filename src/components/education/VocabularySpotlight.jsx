@@ -7,27 +7,15 @@
  */
 import { useEffect, useState } from 'react';
 import { BookOpenText, Pin } from 'lucide-react';
-import type { LearnerLevel } from '../../types/voiceOs';
 import { getSign, normalizeGloss } from '../../data/aslSignLibrary';
 import { getVocab, isSpotlightWord } from '../../data/vocabularyGlossary';
 import VocabularyPicture from './VocabularyPicture';
 
-interface VocabularySpotlightProps {
-  glossTokens: string[];
-  activeTokenIndex: number;
-  rawTranscript: string;
-  learnerLevel: LearnerLevel;
-  className?: string;
-  showPictures?: boolean;
-  showCaption?: boolean;
-  showSignDetails?: boolean;
-}
-
-function escapeRegExp(s: string): string {
+function escapeRegExp(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function describe(token: string) {
+function describe(token) {
   const vocab = getVocab(token);
   const sign = getSign(token);
   return {
@@ -47,9 +35,9 @@ export default function VocabularySpotlight({
   showPictures = true,
   showCaption = true,
   showSignDetails = true,
-}: VocabularySpotlightProps) {
-  const [pinned, setPinned] = useState<string | null>(null);
-  const [wordWall, setWordWall] = useState<string[]>([]);
+}) {
+  const [pinned, setPinned] = useState(null);
+  const [wordWall, setWordWall] = useState([]);
   const classroom = learnerLevel === 'classroom';
 
   const candidates = glossTokens.filter(isSpotlightWord);

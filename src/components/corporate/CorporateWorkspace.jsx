@@ -5,36 +5,10 @@
  * Platform picker is replaced by a simple two-mode audio source toggle (Online/Mic)
  * passed in from the parent. No gradients, no clutter.
  */
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Captions, Radio, Square } from 'lucide-react';
-import type { ActionItem, AudioSource, EmotionTag, FacialCue, MeetingPlatform } from '../../types/voiceOs';
 import { getPlatform } from '../../data/meetingPlatforms';
 import SpeakerToneBadge from './SpeakerToneBadge';
-
-interface CorporateWorkspaceProps {
-  speakerName: string;
-  platform: MeetingPlatform;
-  onPlatformChange: (platform: MeetingPlatform) => void;
-  glossTokens: string[];
-  activeTokenIndex: number;
-  fingerspelledTokens?: ReadonlySet<string>;
-  rawTranscript: string;
-  interimTranscript?: string;
-  emotionTag: EmotionTag;
-  facialCue: FacialCue;
-  isListening: boolean;
-  audioSource: AudioSource;
-  audioLevel: number;
-  onToggleListening: () => void;
-  listeningError?: string | null;
-  signerViewport: ReactNode;
-  fingerspellSlot?: ReactNode;
-  engineLabel?: string;
-  actionItems: ActionItem[];
-  onToggleActionItem: (id: string) => void;
-  onRemoveActionItem: (id: string) => void;
-  onClearActionItems: () => void;
-}
 
 export default function CorporateWorkspace({
   speakerName,
@@ -52,7 +26,7 @@ export default function CorporateWorkspace({
   listeningError,
   signerViewport,
   fingerspellSlot,
-}: CorporateWorkspaceProps) {
+}) {
   const [showCaptions, setShowCaptions] = useState(true);
   const platformInfo = getPlatform(platform);
   const sourceHint =

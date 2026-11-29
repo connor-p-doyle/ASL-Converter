@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { getLocalVocabularyImage, getOpenverseVocabularyImage, type VocabularyImage } from './vocabularyImages';
+import { getLocalVocabularyImage, getOpenverseVocabularyImage } from './vocabularyImages';
 
-function CreditedPicture({ image }: { image: VocabularyImage }) {
+function CreditedPicture({ image }) {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   if (failed) return null;
@@ -30,9 +30,9 @@ function CreditedPicture({ image }: { image: VocabularyImage }) {
   );
 }
 
-export default function VocabularyPicture({ token }: { token: string }) {
+export default function VocabularyPicture({ token }) {
   const local = getLocalVocabularyImage(token);
-  const [fallback, setFallback] = useState<{ token: string; image: VocabularyImage }>();
+  const [fallback, setFallback] = useState();
   useEffect(() => {
     if (local) return;
     const lookup = getOpenverseVocabularyImage(token);

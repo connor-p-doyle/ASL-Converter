@@ -1,28 +1,15 @@
-interface VocabularyImage {
-  src: string;
-  alt: string;
-  title: string;
-  credit: string;
-  sourceUrl: string;
-  license: string;
-  licenseUrl: string;
-  resized?: boolean;
-}
-
-export type { VocabularyImage };
-
 const ASSET_ROOT = `${import.meta.env.BASE_URL}education/vocabulary/`;
 const COMMONS_ROOT = 'https://commons.wikimedia.org/wiki/File:';
 const CC_ROOT = 'https://creativecommons.org/';
 
 function photo(
-  file: string,
-  original: string,
-  alt: string,
-  credit: string,
-  license: string,
-  licenseUrl: string,
-): VocabularyImage {
+  file,
+  original,
+  alt,
+  credit,
+  license,
+  licenseUrl,
+) {
   return {
     src: `${ASSET_ROOT}${file}.jpg`,
     alt,
@@ -35,7 +22,7 @@ function photo(
   };
 }
 
-const LOCAL_IMAGES = new Map<string, VocabularyImage>([
+const LOCAL_IMAGES = new Map([
   ['DOG', photo('dog', 'Portret_van_een_Cardigan_Welsh_Corgi.jpg', 'A brown and white dog', 'Absintalsem', 'CC BY-SA 4.0', `${CC_ROOT}licenses/by-sa/4.0/`)],
   ['CAT', photo('cat', 'Abyssinian_-_studio_(cropped).jpg', 'A brown cat sitting upright', 'Valerius Geng', 'CC BY 3.0', `${CC_ROOT}licenses/by/3.0/`)],
   ['APPLE', photo('apple', 'Red_Apple.jpg', 'A red apple', 'Abhijit Tembhekar', 'CC BY 2.0', `${CC_ROOT}licenses/by/2.0/`)],
@@ -51,12 +38,12 @@ const ALIASES = new Map([
   ['PLANTS', 'PLANT'],
 ]);
 
-function imageKey(token: string): string {
+function imageKey(token) {
   const key = token.trim().toUpperCase();
   return ALIASES.get(key) ?? key;
 }
 
-export function getLocalVocabularyImage(token: string): VocabularyImage | undefined {
+export function getLocalVocabularyImage(token) {
   return LOCAL_IMAGES.get(imageKey(token));
 }
 
@@ -71,9 +58,9 @@ const REVIEWED_OPENVERSE = new Map([
 ]);
 
 // Cache in-flight and completed lookups for this browser session, including misses.
-const openverseLookups = new Map<string, Promise<VocabularyImage | undefined>>();
+const openverseLookups = new Map();
 
-export function getOpenverseVocabularyImage(token: string): Promise<VocabularyImage | undefined> | undefined {
+export function getOpenverseVocabularyImage(token) {
   if (import.meta.env.VITE_EDU_OPENVERSE === 'true') {
     const record = REVIEWED_OPENVERSE.get(imageKey(token));
     if (!record) return;

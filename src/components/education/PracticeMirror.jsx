@@ -5,29 +5,18 @@
  * TODO: plug in MediaPipe Hands / @mediapipe/tasks-vision, read the dominant
  * hand's landmarks, and compare them to getSign(target).keyframes[*].right.shape.
  */
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, CameraOff, PartyPopper, Hand, Star } from 'lucide-react';
-import type { LearnerLevel } from '../../types/voiceOs';
 import { getSign } from '../../data/aslSignLibrary';
-
-interface PracticeMirrorProps {
-  /** Gloss token to practise, e.g. "DOG". */
-  targetGloss: string | null;
-  onSuccess?: (gloss: string) => void;
-  /** 'classroom' switches to student-friendly (less playful) wording. */
-  level?: LearnerLevel;
-}
-
-type CheckStatus = 'idle' | 'checking' | 'success';
 
 const CONFETTI = ['🎉', '⭐', '🌈', '✨', '💜', '🎈'];
 
-export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' }: PracticeMirrorProps) {
+export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' }) {
   const classroom = level === 'classroom';
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [stream, setStream] = useState<MediaStream | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<CheckStatus>('idle');
+  const videoRef = useRef(null);
+  const [stream, setStream] = useState(null);
+  const [error, setError] = useState(null);
+  const [status, setStatus] = useState('idle');
   const [stars, setStars] = useState(0);
 
   const sign = targetGloss ? getSign(targetGloss) : undefined;
@@ -77,7 +66,7 @@ export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' 
           '--dx': `${(Math.random() - 0.5) * 320}px`,
           '--dy': `${-80 - Math.random() * 180}px`,
           animationDelay: `${Math.random() * 0.25}s`,
-        } as CSSProperties,
+        },
       })),
     // Re-roll the burst each time a new star is earned.
     // eslint-disable-next-line react-hooks/exhaustive-deps

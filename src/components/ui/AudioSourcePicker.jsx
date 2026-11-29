@@ -4,21 +4,6 @@
  * this component only handles the source toggle + error display.
  */
 import { Mic, MonitorUp } from 'lucide-react';
-import type { AudioSource } from '../../types/voiceOs';
-
-interface AudioSourcePickerProps {
-  source: AudioSource;
-  onSourceChange: (source: AudioSource) => void;
-  isListening: boolean;
-  onToggleListening: () => void;
-  audioLevel?: number;
-  error?: string | null;
-  /** Education Edition hides the tab-capture option. */
-  allowTabCapture?: boolean;
-  tabLabel?: string;
-  micLabel?: string;
-  variant?: 'dark' | 'light';
-}
 
 export default function AudioSourcePicker({
   source,
@@ -27,11 +12,11 @@ export default function AudioSourcePicker({
   error,
   allowTabCapture = true,
   variant = 'light',
-}: AudioSourcePickerProps) {
+}) {
   if (!allowTabCapture) return null;
 
   const dark = variant === 'dark';
-  const options: Array<{ value: AudioSource; label: string; hint: string; Icon: typeof Mic }> = [
+  const options = [
     {
       value: 'meeting_tab',
       label: 'Online Meeting',

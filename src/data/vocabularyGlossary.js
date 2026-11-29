@@ -8,28 +8,17 @@
  */
 import { normalizeGloss } from './aslSignLibrary';
 
-export type PartOfSpeech = 'noun' | 'verb' | 'adjective' | 'adverb' | 'question word' | 'time word';
-
-export interface VocabEntry {
-  word: string;
-  partOfSpeech: PartOfSpeech;
-  emoji: string;
-  category: 'science' | 'animals' | 'feelings' | 'family' | 'time' | 'questions' | 'actions' | 'school' | 'places';
-  kidDefinition: string;
-  classroomDefinition: string;
-}
-
 const v = (
-  gloss: string,
-  word: string,
-  partOfSpeech: PartOfSpeech,
-  emoji: string,
-  category: VocabEntry['category'],
-  kidDefinition: string,
-  classroomDefinition: string,
-): [string, VocabEntry] => [gloss, { word, partOfSpeech, emoji, category, kidDefinition, classroomDefinition }];
+  gloss,
+  word,
+  partOfSpeech,
+  emoji,
+  category,
+  kidDefinition,
+  classroomDefinition,
+) => [gloss, { word, partOfSpeech, emoji, category, kidDefinition, classroomDefinition }];
 
-export const VOCABULARY_GLOSSARY: Readonly<Record<string, VocabEntry>> = Object.fromEntries([
+export const VOCABULARY_GLOSSARY = Object.fromEntries([
   // Science lesson words
   v('PLANT', 'plant', 'noun', '🌱', 'science', 'A green living thing that grows in dirt.', 'A living organism that makes its own food from sunlight through photosynthesis.'),
   v('GROW', 'grow', 'verb', '📈', 'science', 'To get bigger.', 'To increase in size or develop over time.'),
@@ -74,13 +63,13 @@ export const VOCABULARY_GLOSSARY: Readonly<Record<string, VocabEntry>> = Object.
   v('OUTSIDE', 'outside', 'adverb', '🌳', 'places', 'Out of the house, where the trees are.', 'Not inside a building; outdoors.'),
 ]);
 
-export function getVocab(token: string): VocabEntry | undefined {
+export function getVocab(token) {
   return VOCABULARY_GLOSSARY[normalizeGloss(token)];
 }
 
 /** Pronouns and grammar helpers aren't worth spotlighting. */
 const SKIP = new Set(['ME', 'MY', 'YOU', 'YOUR', 'WE', 'OUR', 'IT', 'CAN', 'WILL', 'NOT']);
 
-export function isSpotlightWord(token: string): boolean {
+export function isSpotlightWord(token) {
   return !SKIP.has(normalizeGloss(token));
 }

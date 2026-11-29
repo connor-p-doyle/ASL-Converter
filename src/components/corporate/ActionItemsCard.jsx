@@ -1,26 +1,17 @@
 /**
  * PERSON 3 — "Extracted Action Items" sidebar card for the Corporate Edition.
- * Items arrive live from services/actionItemExtractor.ts via App state.
+ * Items arrive live from services/actionItemExtractor.js via App state.
  */
 import { useState } from 'react';
 import { Check, ClipboardCheck, ClipboardList, Copy, Flame, Trash2, X } from 'lucide-react';
-import type { ActionItem } from '../../types/voiceOs';
 
-interface ActionItemsCardProps {
-  items: ActionItem[];
-  onToggle: (id: string) => void;
-  onRemove: (id: string) => void;
-  onClear: () => void;
-  className?: string;
-}
-
-function toPlainText(items: ActionItem[]): string {
+function toPlainText(items) {
   return items
     .map((a) => `- [${a.done ? 'x' : ' '}] ${a.text} (${a.owner}${a.due ? `, ${a.due}` : ''})${a.priority === 'urgent' ? ' [URGENT]' : ''}`)
     .join('\n');
 }
 
-export default function ActionItemsCard({ items, onToggle, onRemove, onClear, className = '' }: ActionItemsCardProps) {
+export default function ActionItemsCard({ items, onToggle, onRemove, onClear, className = '' }) {
   const [copied, setCopied] = useState(false);
   const openCount = items.filter((a) => !a.done).length;
 

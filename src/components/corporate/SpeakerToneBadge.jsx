@@ -2,17 +2,8 @@
  * PERSON 3 — Clean speaker label and colorful flat tone pill.
  */
 import { CircleHelp, MessageSquare, TriangleAlert } from 'lucide-react';
-import type { EmotionTag } from '../../types/voiceOs';
 
-interface SpeakerToneBadgeProps {
-  speakerName: string;
-  emotionTag: EmotionTag;
-  isLive?: boolean;
-  /** e.g. "Zoom" or "Mic". */
-  platformLabel?: string;
-}
-
-const TONE_STYLES: Record<EmotionTag, { label: string; className: string; Icon: typeof MessageSquare }> = {
+const TONE_STYLES = {
   CALM: {
     label: 'Calm',
     className: 'bg-[#A2E5DB] text-[#11423B] border-[#7FD4C7]',
@@ -30,7 +21,7 @@ const TONE_STYLES: Record<EmotionTag, { label: string; className: string; Icon: 
   },
 };
 
-function initials(name: string): string {
+function initials(name) {
   return (
     name
       .split(/\s+/)
@@ -46,7 +37,7 @@ export default function SpeakerToneBadge({
   emotionTag,
   isLive = false,
   platformLabel,
-}: SpeakerToneBadgeProps) {
+}) {
   const tone = TONE_STYLES[emotionTag];
   const ToneIcon = tone.Icon;
 

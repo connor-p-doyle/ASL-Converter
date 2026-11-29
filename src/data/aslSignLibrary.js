@@ -9,55 +9,6 @@
  * Leave room beyond each wrist for the hand and fingers, especially at the head
  * and when the hands meet. Keyframes approximate signs for the avatar rig.
  */
-import type { FacialCue } from '../types/voiceOs';
-
-export type Handshape =
-  | 'A' | 'B' | 'C' | 'S' | '1' | '5' | 'F' | 'L' | 'O' | 'V' | 'X' | 'Y'
-  | 'flat-O' | 'bent-B' | 'ILY' | 'H' | 'I' | 'R' | 'T' | 'bent-5' | 'bent-V' | 'relaxed';
-
-export type PalmFacing = 'in' | 'out' | 'up' | 'down' | 'side';
-
-type FingerValues = [thumb: number, index: number, middle: number, ring: number, pinky: number];
-
-export interface HandPose {
-  x: number;
-  y: number;
-  z: number;
-  shape: Handshape;
-  palm: PalmFacing;
-  /** Overrides the shape's extension values for a partially flexed pose. */
-  fingerExtension?: FingerValues;
-  /** Lateral angles from each digit's resting axis, positive toward the pinky. */
-  fingerSpreadDeg?: FingerValues;
-  /** In-plane turn, clockwise as seen from the palm side. Zero points up, or forward for horizontal palms. */
-  wristRotationDeg?: number;
-}
-
-export interface AslKeyframe {
-  /** Normalised time within the sign, 0..1. */
-  t: number;
-  right: HandPose;
-  /** Omit when the non-dominant hand rests. */
-  left?: HandPose;
-}
-
-export interface KidVisual {
-  emoji: string;
-  /** Tailwind gradient classes for the card background. */
-  color: string;
-  scene: string;
-}
-
-export interface AslSignEntry {
-  gloss: string;
-  english: string;
-  /** Plain-English "how to sign it" used by the practice mirror. */
-  howTo: string;
-  durationMs: number;
-  facialCue?: FacialCue;
-  keyframes: AslKeyframe[];
-  kid?: KidVisual;
-}
 
 /* ------------------------------------------------------------------ */
 /* Handshape → finger extension (thumb, index, middle, ring, pinky)    */
@@ -66,7 +17,7 @@ export interface AslSignEntry {
 
 // Use slightly different flexion for each finger, even when the whole hand is open or folded.
 // The thumb value also controls how far it rotates toward the opposing fingertips.
-export const HANDSHAPE_FINGERS: Record<Handshape, FingerValues> = {
+export const HANDSHAPE_FINGERS = {
   A: [0.66, 0.08, 0.06, 0.04, 0.02],
   B: [0.23, 0.98, 0.98, 0.96, 0.93],
   C: [0.57, 0.55, 0.53, 0.50, 0.47],
@@ -95,35 +46,33 @@ export const HANDSHAPE_FINGERS: Record<Handshape, FingerValues> = {
 /* Authoring helpers                                                   */
 /* ------------------------------------------------------------------ */
 
-type HandArticulation = Pick<HandPose, 'fingerExtension' | 'fingerSpreadDeg' | 'wristRotationDeg'>;
-
 const h = (
-  x: number,
-  y: number,
-  z: number,
-  shape: Handshape,
-  palm: PalmFacing = 'out',
-  articulation?: HandArticulation,
-): HandPose => ({
+  x,
+  y,
+  z,
+  shape,
+  palm = 'out',
+  articulation,
+) => ({
   x, y, z, shape, palm, ...articulation,
 });
-const k = (t: number, right: HandPose, left?: HandPose): AslKeyframe => ({ t, right, left });
+const k = (t, right, left) => ({ t, right, left });
 
 const learnBase = h(-0.155, 0.03, 0.28, 'B', 'up', { wristRotationDeg: 85 });
 const whenBase = h(-0.14, 0.12, 0.25, '1', 'in');
 const nameBase = h(-0.13, 0.07, 0.28, 'H', 'in', { wristRotationDeg: 75 });
 const morningBase = h(-0.045, 0.04, 0.20, 'B', 'down', { wristRotationDeg: -90 });
 
-const waitSpread: FingerValues = [-28, -9, 0, 9, 18];
-const waitFlexA: FingerValues = [0.76, 0.65, 0.93, 0.59, 0.89];
-const waitFlexB: FingerValues = [0.76, 0.94, 0.62, 0.90, 0.55];
+const waitSpread = [-28, -9, 0, 9, 18];
+const waitFlexA = [0.76, 0.65, 0.93, 0.59, 0.89];
+const waitFlexB = [0.76, 0.94, 0.62, 0.90, 0.55];
 const waitRightOpen = h(0.20, 0.11, 0.33, '5', 'up', { fingerSpreadDeg: waitSpread, fingerExtension: waitFlexA });
 const waitRightBent = h(0.20, 0.11, 0.33, 'bent-5', 'up', { fingerSpreadDeg: waitSpread, fingerExtension: waitFlexB });
 const waitLeftOpen = h(-0.17, 0.06, 0.28, '5', 'up', { fingerSpreadDeg: waitSpread, fingerExtension: waitFlexA });
 const waitLeftBent = h(-0.17, 0.06, 0.28, 'bent-5', 'up', { fingerSpreadDeg: waitSpread, fingerExtension: waitFlexB });
-const crossedFingers: FingerValues = [0, 12, -12, 0, 0];
+const crossedFingers = [0, 12, -12, 0, 0];
 
-const SIGNS: AslSignEntry[] = [
+const SIGNS = [
   {
     gloss: 'HELLO', english: 'hello', durationMs: 900,
     howTo: 'Flat hand at your forehead, then salute outward.',
@@ -542,7 +491,7 @@ const SIGNS: AslSignEntry[] = [
 ];
 
 /** Rest pose used between signs and when idle. */
-export const REST_POSE: AslKeyframe = k(
+export const REST_POSE = k(
   0,
   h(0.16, -0.09, 0.24, 'relaxed', 'in'),
   h(-0.16, -0.09, 0.24, 'relaxed', 'in'),
@@ -554,7 +503,7 @@ const RELEASE_TO_REST = new Set([
   'PLEASE', 'SORRY', 'TEAM', 'TIME', 'TODAY', 'WHEN', 'WORK',
 ]);
 
-function withRestRelease(sign: AslSignEntry): AslSignEntry {
+function withRestRelease(sign) {
   const releaseEnd = sign.durationMs + 140;
   const durationMs = releaseEnd + 90;
   return {
@@ -568,28 +517,28 @@ function withRestRelease(sign: AslSignEntry): AslSignEntry {
   };
 }
 
-export const ASL_SIGN_LIBRARY: Readonly<Record<string, AslSignEntry>> = Object.fromEntries(
+export const ASL_SIGN_LIBRARY = Object.fromEntries(
   SIGNS.map((sign) => [sign.gloss, RELEASE_TO_REST.has(sign.gloss) ? withRestRelease(sign) : sign]),
 );
 
 /** Fingerspelling happens just in front of the dominant shoulder. */
-export const FINGERSPELL_POSITION = { x: 0.2, y: 0.24, z: 0.3 } as const;
+export const FINGERSPELL_POSITION = { x: 0.2, y: 0.24, z: 0.3 };
 
-export function normalizeGloss(token: string): string {
+export function normalizeGloss(token) {
   return token.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
 }
 
-export function getSign(token: string): AslSignEntry | undefined {
+export function getSign(token) {
   return ASL_SIGN_LIBRARY[normalizeGloss(token)];
 }
 
 /** True when the avatar has no keyframes and must fingerspell the token. */
-export function needsFingerspelling(token: string): boolean {
+export function needsFingerspelling(token) {
   return getSign(token) === undefined;
 }
 
 /** Default visual for tokens without a kid mapping. */
-export function getKidVisual(token: string): KidVisual {
+export function getKidVisual(token) {
   return (
     getSign(token)?.kid ?? {
       emoji: '🔤',
@@ -600,7 +549,7 @@ export function getKidVisual(token: string): KidVisual {
 }
 
 /** Rough handshape for each fingerspelled letter, used by the 3D avatar. */
-export const LETTER_HANDSHAPES: Record<string, Handshape> = {
+export const LETTER_HANDSHAPES = {
   A: 'A', B: 'B', C: 'C', D: '1', E: 'bent-B', F: 'F', G: '1', H: 'V', I: 'Y', J: 'Y', K: 'V',
   L: 'L', M: 'S', N: 'S', O: 'O', P: 'V', Q: 'L', R: 'V', S: 'S', T: 'S', U: 'V', V: 'V',
   W: '5', X: 'X', Y: 'Y', Z: '1',

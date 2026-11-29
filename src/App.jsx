@@ -6,20 +6,12 @@
  * Feature work should happen inside the components/services; keep this file
  * to wiring so merges stay painless.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Hand, LoaderCircle, Send, Zap } from 'lucide-react';
-import {
-  initialVoiceOsState,
-  type AppMode,
-  type AudioSource,
-  type GlossResult,
-  type LearnerLevel,
-  type MeetingPlatform,
-  type VoiceOsState,
-} from './types/voiceOs';
+import { initialVoiceOsState } from './types/voiceOs';
 import { useSpeechStream } from './services/speechStream';
 import { convertToGloss, GLOSS_MODEL, hasLlmKey } from './services/aslGlossEngine';
-import { findCachedResult, getDemoSentences, type DemoSentence } from './services/demoCache';
+import { findCachedResult, getDemoSentences } from './services/demoCache';
 import { extractActionItems, mergeActionItems } from './services/actionItemExtractor';
 import { needsFingerspelling } from './data/aslSignLibrary';
 import { getPlatform } from './data/meetingPlatforms';
@@ -31,33 +23,27 @@ import CorporateWorkspace from './components/corporate/CorporateWorkspace';
 import EducationKidsStage from './components/education/EducationKidsStage';
 import PracticeMirror from './components/education/PracticeMirror';
 
-interface ActiveToken {
-  index: number;
-  token: string | null;
-  fingerspelled: boolean;
-}
-
 const LLM_LABEL = `LLM · ${GLOSS_MODEL}`;
 const MOCK_LABEL = 'Local mock engine';
 const EDUCATION_THEME_KEY = 'voice-os.education-theme';
 
-function defaultSpeaker(mode: AppMode, level: LearnerLevel): string {
+function defaultSpeaker(mode, level) {
   if (mode === 'corporate') return 'You';
   return level === 'classroom' ? 'Teacher' : 'Kid';
 }
 
 export default function App() {
-  const [state, setState] = useState<VoiceOsState>(initialVoiceOsState);
-  const patch = useCallback((p: Partial<VoiceOsState>) => setState((s) => ({ ...s, ...p })), []);
+  const [state, setState] = useState(initialVoiceOsState);
+  const patch = useCallback((p) => setState((s) => ({ ...s, ...p })), []);
 
   const [speakerName, setSpeakerName] = useState(defaultSpeaker(initialVoiceOsState.mode, initialVoiceOsState.learnerLevel));
   const [playKey, setPlayKey] = useState(0);
-  const [active, setActive] = useState<ActiveToken>({ index: -1, token: null, fingerspelled: false });
+  const [active, setActive] = useState({ index: -1, token: null, fingerspelled: false });
   const [engineLabel, setEngineLabel] = useState(hasLlmKey ? LLM_LABEL : MOCK_LABEL);
   const [typed, setTyped] = useState('');
   const [isTranslating, setIsTranslating] = useState(false);
   const [showDemos, setShowDemos] = useState(false);
-  const [practicePick, setPracticePick] = useState<string | null>(null);
+  const [practicePick, setPracticePick] = useState(null);
   const [educationDarkMode, setEducationDarkMode] = useState(() => {
     try {
       return window.localStorage.getItem(EDUCATION_THEME_KEY) === 'dark';
@@ -72,7 +58,7 @@ export default function App() {
   /* ---------------- translation pipeline ---------------- */
 
   const applyResult = useCallback(
-    (transcript: string, result: GlossResult, speaker: string) => {
+    (transcript, result, speaker) => {
       setState((s) => ({
         ...s,
         rawTranscript: transcript,
@@ -91,7 +77,7 @@ export default function App() {
   );
 
   const translate = useCallback(
-    async (transcript: string) => {
+    async (transcript) => {
       const text = transcript.trim();
       if (!text) return;
       const requestId = ++requestIdRef.current;
@@ -130,7 +116,7 @@ export default function App() {
 
   /* ---------------- handlers ---------------- */
 
-  const handleEditionChange = (mode: AppMode) => {
+  const handleEditionChange = (mode) => {
     if (mode === state.mode) return;
     speech.stop();
     requestIdRef.current++;
@@ -147,11 +133,11 @@ export default function App() {
     });
   };
 
-  const handlePlatformChange = (meetingPlatform: MeetingPlatform) => {
+  const handlePlatformChange = (meetingPlatform) => {
     patch({ meetingPlatform, audioSource: getPlatform(meetingPlatform).defaultSource });
   };
 
-  const handleLearnerLevelChange = (learnerLevel: LearnerLevel) => {
+  const handleLearnerLevelChange = (learnerLevel) => {
     patch({ learnerLevel });
     setSpeakerName(defaultSpeaker('education', learnerLevel));
   };
@@ -166,14 +152,14 @@ export default function App() {
     }
   };
 
-  const handleSourceChange = (audioSource: AudioSource) => patch({ audioSource });
+  const handleSourceChange = (audioSource) => patch({ audioSource });
 
   const toggleListening = () => {
     if (speech.isListening) speech.stop();
     else void speech.start();
   };
 
-  const runDemo = (demo: DemoSentence) => {
+  const runDemo = (demo) => {
     if (speech.isListening) speech.stop();
     requestIdRef.current++;
     setSpeakerName(demo.speaker);
@@ -183,7 +169,7 @@ export default function App() {
     applyResult(demo.transcript, demo.result, demo.speaker);
   };
 
-  const submitTyped = (e: FormEvent) => {
+  const submitTyped = (e) => {
     e.preventDefault();
     if (!typed.trim()) return;
     if (corporate) setSpeakerName('You');
@@ -191,13 +177,13 @@ export default function App() {
     setTyped('');
   };
 
-  const handleTokenChange = useCallback((index: number, token: string | null, fingerspelled: boolean) => {
+  const handleTokenChange = useCallback((index, token, fingerspelled) => {
     setActive({ index, token, fingerspelled });
   }, []);
 
-  const toggleActionItem = (id: string) =>
+  const toggleActionItem = (id) =>
     setState((s) => ({ ...s, actionItems: s.actionItems.map((a) => (a.id === id ? { ...a, done: !a.done } : a)) }));
-  const removeActionItem = (id: string) =>
+  const removeActionItem = (id) =>
     setState((s) => ({ ...s, actionItems: s.actionItems.filter((a) => a.id !== id) }));
   const clearActionItems = () => patch({ actionItems: [] });
 

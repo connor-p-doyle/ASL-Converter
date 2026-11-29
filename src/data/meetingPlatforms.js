@@ -4,18 +4,8 @@
  * Browser meetings are captured with tab sharing (getDisplayMedia + "Share tab
  * audio"); an in-person meeting uses the room / laptop microphone.
  */
-import type { AudioSource, MeetingPlatform } from '../types/voiceOs';
 
-export interface MeetingPlatformInfo {
-  id: MeetingPlatform;
-  label: string;
-  shortLabel: string;
-  defaultSource: AudioSource;
-  /** Plain-language setup step shown in the workspace. */
-  captureHint: string;
-}
-
-export const MEETING_PLATFORMS: MeetingPlatformInfo[] = [
+export const MEETING_PLATFORMS = [
   {
     id: 'zoom',
     label: 'Zoom',
@@ -53,6 +43,6 @@ export const MEETING_PLATFORMS: MeetingPlatformInfo[] = [
   },
 ];
 
-export function getPlatform(id: MeetingPlatform): MeetingPlatformInfo {
+export function getPlatform(id) {
   return MEETING_PLATFORMS.find((p) => p.id === id) ?? MEETING_PLATFORMS[0];
 }

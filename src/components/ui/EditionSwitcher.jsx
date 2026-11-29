@@ -2,19 +2,13 @@
  * PERSON 5 — Header toggle between Corporate and Education modes.
  */
 import { Briefcase, GraduationCap } from 'lucide-react';
-import type { AppMode } from '../../types/voiceOs';
 
-interface EditionSwitcherProps {
-  edition: AppMode;
-  onChange: (edition: AppMode) => void;
-}
-
-const EDITIONS: Array<{ value: AppMode; label: string; title: string; Icon: typeof Briefcase }> = [
+const EDITIONS = [
   { value: 'corporate', label: 'Work', title: 'Corporate Edition', Icon: Briefcase },
   { value: 'education', label: 'Learn', title: 'Education & Kids Edition', Icon: GraduationCap },
 ];
 
-export default function EditionSwitcher({ edition, onChange }: EditionSwitcherProps) {
+export default function EditionSwitcher({ edition, onChange }) {
   return (
     <div
       role="tablist"

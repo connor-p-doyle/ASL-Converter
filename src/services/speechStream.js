@@ -9,55 +9,18 @@
  *                 can't read a MediaStream, so we record short audio chunks and
  *                 send them to the Track 1 Python service for transcription.
  *
- * Public surface used by App.tsx: `useSpeechStream`. Everything else is exported
+ * Public surface used by App.jsx: `useSpeechStream`. Everything else is exported
  * so it can be unit-tested or reused.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AudioSource } from '../types/voiceOs';
 
 /* ------------------------------------------------------------------ */
-/* Minimal Web Speech API typings (not shipped in lib.dom)             */
+/* Web Speech API                                                     */
 /* ------------------------------------------------------------------ */
 
-interface SpeechRecognitionAlternativeLike {
-  readonly transcript: string;
-  readonly confidence: number;
-}
-interface SpeechRecognitionResultLike {
-  readonly isFinal: boolean;
-  readonly length: number;
-  readonly [index: number]: SpeechRecognitionAlternativeLike;
-}
-interface SpeechRecognitionResultListLike {
-  readonly length: number;
-  readonly [index: number]: SpeechRecognitionResultLike;
-}
-interface SpeechRecognitionEventLike {
-  readonly resultIndex: number;
-  readonly results: SpeechRecognitionResultListLike;
-}
-interface SpeechRecognitionErrorEventLike {
-  readonly error: string;
-}
-interface SpeechRecognitionLike {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
-  onend: (() => void) | null;
-  start(): void;
-  stop(): void;
-  abort(): void;
-}
-type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
-
-export function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
+export function getSpeechRecognitionCtor() {
   if (typeof window === 'undefined') return null;
-  const w = window as unknown as {
-    SpeechRecognition?: SpeechRecognitionCtor;
-    webkitSpeechRecognition?: SpeechRecognitionCtor;
-  };
+  const w = window;
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
@@ -65,7 +28,7 @@ export function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
 /* Capture helpers                                                     */
 /* ------------------------------------------------------------------ */
 
-export async function captureMicStream(): Promise<MediaStream> {
+export async function captureMicStream() {
   return navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true },
   });
@@ -75,7 +38,7 @@ export async function captureMicStream(): Promise<MediaStream> {
  * Prompts the user to share a tab/screen. Chrome only exposes audio for tabs
  * (and whole screens on Windows) and only if "Share tab audio" is ticked.
  */
-export async function captureMeetingTabStream(): Promise<MediaStream> {
+export async function captureMeetingTabStream() {
   const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
   if (stream.getAudioTracks().length === 0) {
     stream.getTracks().forEach((t) => t.stop());
@@ -87,7 +50,7 @@ export async function captureMeetingTabStream(): Promise<MediaStream> {
 }
 
 /** Starts an RMS level meter (0..1). Returns a cleanup function. */
-export function startLevelMeter(stream: MediaStream, onLevel: (level: number) => void): () => void {
+export function startLevelMeter(stream, onLevel) {
   const ctx = new AudioContext();
   const sourceNode = ctx.createMediaStreamSource(stream);
   const analyser = ctx.createAnalyser();
@@ -126,12 +89,12 @@ export function startLevelMeter(stream: MediaStream, onLevel: (level: number) =>
 /* ------------------------------------------------------------------ */
 
 const track1ApiUrl = import.meta.env.VITE_TRACK1_API_URL?.trim().replace(/\/+$/, '') || '';
-const audioExtensions: Record<string, string> = { 'audio/ogg': 'ogg', 'audio/mp4': 'mp4' };
+const audioExtensions = { 'audio/ogg': 'ogg', 'audio/mp4': 'mp4' };
 
 export const hasTabSttKey = Boolean(track1ApiUrl) && import.meta.env.VITE_TRACK1_STT_ENABLED === 'true';
 
 /** Sends one standalone audio clip to the Python transcription route. */
-export async function transcribeAudioBlob(blob: Blob): Promise<string> {
+export async function transcribeAudioBlob(blob) {
   if (!hasTabSttKey) return '';
   const mediaType = blob.type.split(';', 1)[0];
   const extension = audioExtensions[mediaType] ?? 'webm';
@@ -144,14 +107,14 @@ export async function transcribeAudioBlob(blob: Blob): Promise<string> {
   });
   if (res.status === 503) throw new Error('Speech-to-text is unavailable. Check the Track 1 transcription settings.');
   if (!res.ok) throw new Error(`Speech-to-text failed (HTTP ${res.status})`);
-  const result: unknown = await res.json();
+  const result = await res.json();
   if (typeof result !== 'object' || result === null || !('text' in result) || typeof result.text !== 'string') {
     throw new Error('Speech-to-text returned an unexpected response');
   }
   return result.text.trim();
 }
 
-function pickRecorderMime(): string | undefined {
+function pickRecorderMime() {
   const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'];
   return candidates.find((m) => MediaRecorder.isTypeSupported(m));
 }
@@ -160,42 +123,22 @@ function pickRecorderMime(): string | undefined {
 /* The hook                                                            */
 /* ------------------------------------------------------------------ */
 
-export interface UseSpeechStreamOptions {
-  source: AudioSource;
-  /** Called once per finalized phrase / chunk. */
-  onFinalTranscript: (text: string) => void;
-  lang?: string;
-  /** Length of each tab-audio clip sent to STT. */
-  chunkMs?: number;
-}
-
-export interface SpeechStreamApi {
-  isListening: boolean;
-  interimTranscript: string;
-  audioLevel: number;
-  /** Errors and setup hints, shown under the source picker. */
-  error: string | null;
-  isMicSttSupported: boolean;
-  start: () => Promise<void>;
-  stop: () => void;
-}
-
 export function useSpeechStream({
   source,
   onFinalTranscript,
   lang = 'en-US',
   chunkMs = 4000,
-}: UseSpeechStreamOptions): SpeechStreamApi {
+}) {
   const [isListening, setIsListening] = useState(false);
   const [interimTranscript, setInterimTranscript] = useState('');
   const [audioLevel, setAudioLevel] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(null);
 
   const listeningRef = useRef(false);
-  const streamRef = useRef<MediaStream | null>(null);
-  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const stopMeterRef = useRef<(() => void) | null>(null);
+  const streamRef = useRef(null);
+  const recognitionRef = useRef(null);
+  const recorderRef = useRef(null);
+  const stopMeterRef = useRef(null);
   const onFinalRef = useRef(onFinalTranscript);
   onFinalRef.current = onFinalTranscript;
 
@@ -259,7 +202,7 @@ export function useSpeechStream({
   }, [lang]);
 
   const startTabRecording = useCallback(
-    (stream: MediaStream) => {
+    (stream) => {
       if (!hasTabSttKey) {
         setError('Meeting tab audio is live. Configure the Track 1 Python service for transcription, or use a demo sentence.');
         return;
@@ -272,7 +215,7 @@ export function useSpeechStream({
       const recordChunk = () => {
         if (!listeningRef.current) return;
         const recorder = new MediaRecorder(audioOnly, mimeType ? { mimeType } : undefined);
-        const parts: Blob[] = [];
+        const parts = [];
         recorder.ondataavailable = (e) => {
           if (e.data.size > 0) parts.push(e.data);
         };
@@ -284,7 +227,7 @@ export function useSpeechStream({
             .then((text) => {
               if (text) onFinalRef.current(text);
             })
-            .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+            .catch((err) => setError(err instanceof Error ? err.message : String(err)));
         };
         recorder.start();
         recorderRef.current = recorder;

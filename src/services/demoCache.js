@@ -6,23 +6,8 @@
  * (MARCUS, DANA…) aren't in the sign library, so the avatar fingerspells them,
  * just like a real interpreter would.
  */
-import type { AppMode, GlossResult, LearnerLevel, MeetingPlatform } from '../types/voiceOs';
 
-export interface DemoSentence {
-  id: string;
-  mode: AppMode;
-  speaker: string;
-  /** Short button label. */
-  label: string;
-  transcript: string;
-  result: GlossResult;
-  /** Corporate demos switch the workspace to this platform. */
-  platform?: MeetingPlatform;
-  /** Education demos switch the stage to this learner level. */
-  level?: LearnerLevel;
-}
-
-export const DEMO_SENTENCES: DemoSentence[] = [
+export const DEMO_SENTENCES = [
   /* ---------------- Corporate Edition ---------------- */
   {
     id: 'corp-zoom-urgent',
@@ -154,13 +139,13 @@ export const DEMO_SENTENCES: DemoSentence[] = [
   },
 ];
 
-export function getDemoSentences(mode: AppMode): DemoSentence[] {
+export function getDemoSentences(mode) {
   return DEMO_SENTENCES.filter((d) => d.mode === mode);
 }
 
 /** Exact-match lookup so a spoken demo line skips the LLM entirely. */
-export function findCachedResult(transcript: string, mode: AppMode): GlossResult | undefined {
-  const norm = (s: string) => s.toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
+export function findCachedResult(transcript, mode) {
+  const norm = (s) => s.toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
   const target = norm(transcript);
   return DEMO_SENTENCES.find((d) => d.mode === mode && norm(d.transcript) === target)?.result;
 }

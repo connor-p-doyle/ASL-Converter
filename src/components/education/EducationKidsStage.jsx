@@ -1,35 +1,9 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import { Hand, Mic, MicOff, Moon, RotateCcw } from 'lucide-react';
-import type { LearnerLevel } from '../../types/voiceOs';
 import { getSign } from '../../data/aslSignLibrary';
 import { getVocab } from '../../data/vocabularyGlossary';
 import VocabularySpotlight from './VocabularySpotlight';
 import './education.css';
-
-interface EducationKidsStageProps {
-  glossTokens: string[];
-  rawTranscript: string;
-  interimTranscript?: string;
-  kidVisualPrompt: string;
-  activeTokenIndex: number;
-  signerViewport: ReactNode;
-  learnerLevel: LearnerLevel;
-  onLearnerLevelChange: (level: LearnerLevel) => void;
-  darkMode: boolean;
-  onToggleTheme: () => void;
-  speakerName: string;
-  onReplay?: () => void;
-  onPlayExample?: (transcript: string, glossTokens: string[]) => void;
-  onToggleListening?: () => void;
-  isListening?: boolean;
-  listeningError?: string | null;
-  onExitEducation?: () => void;
-  lessonOptions?: ReactNode;
-  renderWordSign?: (word: { token: string; index: number; active: boolean }) => ReactNode;
-  lipViewport?: ReactNode;
-  /** Index in glossTokens reported by lip playback. Use -1 when idle. */
-  lipActiveTokenIndex?: number;
-}
 
 const DISPLAY_OPTIONS = [
   { key: 'signs', label: 'Signs' },
@@ -37,7 +11,7 @@ const DISPLAY_OPTIONS = [
   { key: 'pictures', label: 'Pictures' },
   { key: 'words', label: 'Words' },
   { key: 'captions', label: 'Captions' },
-] as const;
+];
 
 const EXAMPLE_WORDS = [
   { token: 'ME', word: 'I' },
@@ -70,7 +44,7 @@ export default function EducationKidsStage({
   renderWordSign,
   lipViewport,
   lipActiveTokenIndex,
-}: EducationKidsStageProps) {
+}) {
   const settingsId = useId();
   const [settingsOpen, setSettingsOpen] = useState(true);
   const [display, setDisplay] = useState({

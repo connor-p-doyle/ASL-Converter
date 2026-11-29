@@ -4,41 +4,36 @@
  * `convertToGloss()` asks the Python service for structured gloss when enabled.
  * The local rule-based `mockGloss()` also works offline.
  */
-import type { AppMode, EmotionTag, FacialCue, GlossResult } from '../types/voiceOs';
 
-/** Model label used by App.tsx. Keep it in sync with the Python service. */
+/** Model label used by App.jsx. Keep it in sync with the Python service. */
 export const GLOSS_MODEL = 'claude-opus-5-5';
 
 const track1ApiUrl = import.meta.env.VITE_TRACK1_API_URL?.trim().replace(/\/+$/, '') || '';
 export const hasLlmKey = Boolean(track1ApiUrl) && import.meta.env.VITE_TRACK1_LLM_ENABLED === 'true';
 
-export interface GlossEngineResult extends GlossResult {
-  engine: 'llm' | 'mock';
-}
-
 /* ------------------------------------------------------------------ */
 /* LLM path                                                            */
 /* ------------------------------------------------------------------ */
 
-const FACIAL_CUES: readonly FacialCue[] = ['neutral', 'eyebrows_up', 'eyebrows_furrowed'];
-const EMOTION_TAGS: readonly EmotionTag[] = ['CALM', 'QUESTION', 'URGENT'];
+const FACIAL_CUES = ['neutral', 'eyebrows_up', 'eyebrows_furrowed'];
+const EMOTION_TAGS = ['CALM', 'QUESTION', 'URGENT'];
 
-function coerceGlossResult(value: unknown): GlossEngineResult | null {
+function coerceGlossResult(value) {
   if (typeof value !== 'object' || value === null) return null;
-  const v = value as Record<string, unknown>;
+  const v = value;
   const { engine } = v;
   if (!Array.isArray(v.glossTokens) || (engine !== 'llm' && engine !== 'mock')) return null;
   const glossTokens = v.glossTokens
-    .filter((t): t is string => typeof t === 'string')
+    .filter((t) => typeof t === 'string')
     .map((t) => t.trim().toUpperCase())
     .filter(Boolean);
-  const facialCue = FACIAL_CUES.includes(v.facialCue as FacialCue) ? (v.facialCue as FacialCue) : 'neutral';
-  const emotionTag = EMOTION_TAGS.includes(v.emotionTag as EmotionTag) ? (v.emotionTag as EmotionTag) : 'CALM';
+  const facialCue = FACIAL_CUES.includes(v.facialCue) ? (v.facialCue) : 'neutral';
+  const emotionTag = EMOTION_TAGS.includes(v.emotionTag) ? (v.emotionTag) : 'CALM';
   const kidVisualPrompt = typeof v.kidVisualPrompt === 'string' ? v.kidVisualPrompt : '';
   return { glossTokens, facialCue, emotionTag, kidVisualPrompt, engine };
 }
 
-async function requestGloss(transcript: string, mode: AppMode): Promise<GlossEngineResult> {
+async function requestGloss(transcript, mode) {
   const response = await fetch(`${track1ApiUrl}/api/gloss`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -62,7 +57,7 @@ const FILLERS = new Set([
   'and', 'everyone', 'everybody', 'guys', 'folks', 'in', 'on', 'at', 'for', 'with',
 ]);
 
-const PHRASES: Array<[RegExp, string]> = [
+const PHRASES = [
   [/\bthank you\b/g, 'THANK-YOU'],
   [/\bnext week\b/g, 'NEXT-WEEK'],
   [/\blast week\b/g, 'LAST-WEEK'],
@@ -81,7 +76,7 @@ const TIME_TOKENS = new Set([
 
 const WH_TOKENS = new Set(['WHAT', 'WHERE', 'WHEN', 'WHO', 'WHY', 'HOW', 'WHICH']);
 
-const WORD_MAP: Record<string, string> = {
+const WORD_MAP = {
   i: 'ME', me: 'ME', my: 'MY', mine: 'MY', you: 'YOU', your: 'YOUR', we: 'WE', us: 'WE', our: 'OUR',
   thanks: 'THANK-YOU', hi: 'HELLO', hey: 'HELLO', hello: 'HELLO',
   loves: 'LOVE', loved: 'LOVE', playing: 'PLAY', plays: 'PLAY', played: 'PLAY',
@@ -95,7 +90,7 @@ const WORD_MAP: Record<string, string> = {
 const URGENT_RE = /\b(urgent|asap|emergency|immediately|right now|hurry|critical|deadline|outage|broken|down)\b|!!/;
 const QUESTION_START_RE = /^(what|where|when|who|why|how|which|do|does|did|can|could|will|would|is|are|should)\b/;
 
-export function mockGloss(transcript: string, mode: AppMode): GlossResult {
+export function mockGloss(transcript, mode) {
   const trimmed = transcript.trim();
   const lower = trimmed.toLowerCase();
   const isQuestion = /\?\s*$/.test(trimmed) || QUESTION_START_RE.test(lower);
@@ -104,9 +99,9 @@ export function mockGloss(transcript: string, mode: AppMode): GlossResult {
   let text = ` ${lower} `;
   for (const [re, token] of PHRASES) text = text.replace(re, ` ${token} `);
 
-  const times: string[] = [];
-  const wh: string[] = [];
-  const rest: string[] = [];
+  const times = [];
+  const wh = [];
+  const rest = [];
 
   for (const raw of text.split(/\s+/)) {
     const word = raw.replace(/[^a-zA-Z0-9'-]/g, '').replace(/'s$/, '');
@@ -121,9 +116,9 @@ export function mockGloss(transcript: string, mode: AppMode): GlossResult {
 
   const ordered = [...times, ...rest, ...wh].filter((t, i, arr) => t !== arr[i - 1]);
 
-  const facialCue: FacialCue =
+  const facialCue =
     wh.length > 0 || isUrgent ? 'eyebrows_furrowed' : isQuestion ? 'eyebrows_up' : 'neutral';
-  const emotionTag: EmotionTag = isUrgent ? 'URGENT' : isQuestion ? 'QUESTION' : 'CALM';
+  const emotionTag = isUrgent ? 'URGENT' : isQuestion ? 'QUESTION' : 'CALM';
   const kidVisualPrompt =
     mode === 'education'
       ? `A bright picture-book scene of ${rest.map((t) => t.toLowerCase()).join(', ') || 'a smiling friend'}`
@@ -136,9 +131,9 @@ export function mockGloss(transcript: string, mode: AppMode): GlossResult {
 /* Public API                                                          */
 /* ------------------------------------------------------------------ */
 
-const cache = new Map<string, GlossEngineResult>();
+const cache = new Map();
 
-export async function convertToGloss(transcript: string, mode: AppMode): Promise<GlossEngineResult> {
+export async function convertToGloss(transcript, mode) {
   const key = `${mode}::${transcript.trim().toLowerCase()}`;
   const hit = cache.get(key);
   if (hit) return hit;
@@ -153,7 +148,7 @@ export async function convertToGloss(transcript: string, mode: AppMode): Promise
     }
   }
 
-  const result: GlossEngineResult = { ...mockGloss(transcript, mode), engine: 'mock' };
+  const result = { ...mockGloss(transcript, mode), engine: 'mock' };
   if (!hasLlmKey) cache.set(key, result);
   return result;
 }

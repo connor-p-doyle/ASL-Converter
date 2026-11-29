@@ -29,7 +29,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Check, RotateCcw } from 'lucide-react';
-import type { AppMode, EmotionTag, FacialCue } from '../../types/voiceOs';
 import {
   FINGERSPELL_POSITION,
   HANDSHAPE_FINGERS,
@@ -37,38 +36,9 @@ import {
   REST_POSE,
   getSign,
   normalizeGloss,
-  type AslKeyframe,
-  type HandPose,
-  type PalmFacing,
 } from '../../data/aslSignLibrary';
 
-interface AslAvatarCanvasProps {
-  glossTokens: string[];
-  facialCue?: FacialCue;
-  emotionTag?: EmotionTag;
-  /** Bump to replay the same tokens. */
-  playKey?: number;
-  /** Base speed; the on-stage slider (0.5×–1.5×) multiplies it. */
-  speed?: number;
-  loop?: boolean;
-  /** Legacy visual theme: 'kids' → Education stage, 'dark' → Corporate stage. */
-  theme?: 'dark' | 'kids';
-  /** Explicit edition; overrides `theme` when given. */
-  edition?: AppMode;
-  /** Song / lesson / phrase title shown in the top bar (defaults to the gloss phrase). */
-  title?: string;
-  className?: string;
-  /** Show the live subtitle bar. */
-  showLabel?: boolean;
-  /** Show the speed slider + replay dock. */
-  showControls?: boolean;
-  onTokenChange?: (index: number, token: string | null, fingerspelled: boolean) => void;
-  onSequenceEnd?: () => void;
-}
-
-type ViewMode = 'both' | 'hands' | 'lips';
-
-const VIEW_MODES: Array<{ value: ViewMode; label: string }> = [
+const VIEW_MODES = [
   { value: 'both', label: 'Sign + Lips' },
   { value: 'hands', label: 'Sign Only' },
   { value: 'lips', label: 'Read Lips' },
@@ -100,22 +70,9 @@ const AFFIRMATIONS = new Set(['YES', 'GOOD', 'UNDERSTAND', 'RIGHT', 'OK', 'SURE'
 
 /* ---------- visemes (mouth shapes) ---------- */
 
-interface Viseme {
-  /** Jaw drop / lip parting. */
-  open: number;
-  /** Pucker (rounded vowels). */
-  round: number;
-  /** Spread (smile / E / I). */
-  wide: number;
-  /** Corner tension / lip press (bilabials, tense vowels). */
-  tension: number;
-  /** Lower lip tucked under the upper teeth (F / V). */
-  tuck: number;
-}
+const VIS_KEYS = ['open', 'round', 'wide', 'tension', 'tuck'];
 
-const VIS_KEYS = ['open', 'round', 'wide', 'tension', 'tuck'] as const;
-
-const vis = (open: number, round: number, wide: number, tension: number, tuck: number): Viseme => ({ open, round, wide, tension, tuck });
+const vis = (open, round, wide, tension, tuck) => ({ open, round, wide, tension, tuck });
 const VIS_REST = vis(0.04, 0, 0.05, 0, 0);
 const VIS_CLOSED = vis(0, 0, 0.05, 0.7, 0); // M B P: bilabial closure
 const VIS_A = vis(1, 0, 0.25, 0, 0);
@@ -128,7 +85,7 @@ const VIS_R = vis(0.3, 0.55, 0, 0.15, 0);
 const VIS_CONS = vis(0.3, 0, 0.35, 0.1, 0);
 const MAX_VISEMES = 8;
 
-function letterViseme(ch: string): Viseme {
+function letterViseme(ch) {
   switch (ch) {
     case 'A':
       return VIS_A;
@@ -158,8 +115,8 @@ function letterViseme(ch: string): Viseme {
 }
 
 /** Mouth-shape track for an English word (letters → visemes, repeats collapsed). */
-function visemeTrack(word: string): Viseme[] {
-  const track: Viseme[] = [];
+function visemeTrack(word) {
+  const track = [];
   for (const ch of word.toUpperCase().replace(/[^A-Z]/g, '')) {
     const v = letterViseme(ch);
     if (track[track.length - 1] !== v) track.push(v);
@@ -169,25 +126,7 @@ function visemeTrack(word: string): Viseme[] {
   return Array.from({ length: MAX_VISEMES }, (_, i) => track[Math.round((i * (track.length - 1)) / (MAX_VISEMES - 1))]);
 }
 
-interface SeqItem {
-  token: string;
-  /** English word being mouthed / shown in the subtitle. */
-  word: string;
-  start: number;
-  duration: number;
-  keyframes: AslKeyframe[];
-  fingerspelled: boolean;
-  spelling?: string;
-  facialCue?: FacialCue;
-  visemes: Viseme[];
-}
-
-interface Sequence {
-  items: SeqItem[];
-  total: number;
-}
-
-function fingerspellKeyframes(spelling: string): AslKeyframe[] {
+function fingerspellKeyframes(spelling) {
   const list = Array.from(spelling || 'B');
   return list.map((ch, i) => ({
     t: list.length === 1 ? 0 : i / (list.length - 1),
@@ -196,13 +135,13 @@ function fingerspellKeyframes(spelling: string): AslKeyframe[] {
       y: FINGERSPELL_POSITION.y,
       z: FINGERSPELL_POSITION.z,
       shape: LETTER_HANDSHAPES[ch] ?? 'S',
-      palm: 'out' as PalmFacing,
+      palm: 'out',
     },
   }));
 }
 
-function buildSequence(tokens: string[]): Sequence {
-  const items: SeqItem[] = [];
+function buildSequence(tokens) {
+  const items = [];
   let t = 0;
   for (const raw of tokens) {
     const token = normalizeGloss(raw);
@@ -241,15 +180,15 @@ function buildSequence(tokens: string[]): Sequence {
   return { items, total: t };
 }
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-const easeInOutCubic = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
-const smootherstep = (u: number) => u * u * u * (u * (u * 6 - 15) + 10);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const easeInOutCubic = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
+const smootherstep = (u) => u * u * u * (u * (u * 6 - 15) + 10);
 /** Frame-rate independent smoothing factor. */
-const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
-const letterOffset = (u: number, length: number) => clamp(u, 0, 0.9999) * length;
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
+const letterOffset = (u, length) => clamp(u, 0, 0.9999) * length;
+const lerp = (a, b, t) => a + (b - a) * t;
 
-function mixViseme(a: Viseme, b: Viseme, e: number, out: Viseme): Viseme {
+function mixViseme(a, b, e, out) {
   for (const k of VIS_KEYS) out[k] = a[k] + (b[k] - a[k]) * e;
   return out;
 }
@@ -259,7 +198,7 @@ function mixViseme(a: Viseme, b: Viseme, e: number, out: Viseme): Viseme {
  * blends smoothly into its neighbours (anticipation + carry-over), easing in
  * from rest at the start of the word and back toward rest at the end.
  */
-function sampleVisemeCoart(track: Viseme[], u: number, out: Viseme): Viseme {
+function sampleVisemeCoart(track, u, out) {
   const n = track.length;
   const f = clamp(u, 0, 1) * n - 0.5;
   if (f <= 0) return mixViseme(VIS_REST, track[0], smootherstep(clamp((f + 0.5) / 0.5, 0, 1)), out);
@@ -273,7 +212,7 @@ function sampleVisemeCoart(track: Viseme[], u: number, out: Viseme): Viseme {
 /* Resolved poses: position + finger curl + palm roll, all blendable    */
 /* ------------------------------------------------------------------ */
 
-const PALM_ROLL: Record<PalmFacing, number> = {
+const PALM_ROLL = {
   out: 0,
   in: Math.PI,
   side: Math.PI / 2,
@@ -281,17 +220,9 @@ const PALM_ROLL: Record<PalmFacing, number> = {
   down: Math.PI / 2,
 };
 
-interface ResolvedPose {
-  /** Body-frame position (see aslSignLibrary coordinate notes). */
-  pos: THREE.Vector3;
-  /** thumb, index, middle, ring, pinky extension (1 = straight). */
-  ext: number[];
-  roll: number;
-}
+const makeResolved = () => ({ pos: new THREE.Vector3(), ext: [1, 1, 1, 1, 1], roll: 0 });
 
-const makeResolved = (): ResolvedPose => ({ pos: new THREE.Vector3(), ext: [1, 1, 1, 1, 1], roll: 0 });
-
-function resolveInto(p: HandPose, out: ResolvedPose): ResolvedPose {
+function resolveInto(p, out) {
   out.pos.set(p.x, p.y, p.z);
   const fingers = HANDSHAPE_FINGERS[p.shape];
   for (let i = 0; i < 5; i++) out.ext[i] = fingers[i];
@@ -299,7 +230,7 @@ function resolveInto(p: HandPose, out: ResolvedPose): ResolvedPose {
   return out;
 }
 
-function mixInto(a: ResolvedPose, b: ResolvedPose, e: number, out: ResolvedPose): ResolvedPose {
+function mixInto(a, b, e, out) {
   out.pos.lerpVectors(a.pos, b.pos, e);
   for (let i = 0; i < 5; i++) out.ext[i] = a.ext[i] + (b.ext[i] - a.ext[i]) * e;
   out.roll = a.roll + (b.roll - a.roll) * e;
@@ -310,7 +241,7 @@ function mixInto(a: ResolvedPose, b: ResolvedPose, e: number, out: ResolvedPose)
  * Interpreter-style neutral rest: hands relaxed in front of the waist, upright
  * with palms turned inward (three-quarter view) rather than showing their backs.
  */
-const REST_RIGHT: HandPose = {
+const REST_RIGHT = {
   ...REST_POSE.right,
   // Distinct, symmetric resting anchors with generous centre clearance.
   x: Math.max(REST_POSE.right.x, 0.19),
@@ -318,7 +249,7 @@ const REST_RIGHT: HandPose = {
   z: Math.max(REST_POSE.right.z, 0.2),
   palm: 'side',
 };
-const REST_LEFT: HandPose = REST_POSE.left
+const REST_LEFT = REST_POSE.left
   ? {
       ...REST_POSE.left,
       x: Math.min(REST_POSE.left.x, -0.19),
@@ -332,7 +263,7 @@ const scratchA = makeResolved();
 const scratchB = makeResolved();
 
 /** Samples a sign (or fingerspelled word) at normalised time u ∈ [0, 1]. */
-function sampleItem(item: SeqItem, u: number, outR: ResolvedPose, outL: ResolvedPose) {
+function sampleItem(item, u, outR, outL) {
   const kfs = item.keyframes;
   if (item.fingerspelled) {
     const f = letterOffset(u, kfs.length);
@@ -364,38 +295,11 @@ function sampleItem(item: SeqItem, u: number, outR: ResolvedPose, outL: Resolved
 /* Edition styles (3D stage + surrounding chrome)                      */
 /* ------------------------------------------------------------------ */
 
-interface EditionStyle {
-  badge: string;
-  /** Radial backdrop: hot centre → glow → edge. */
-  backdropCore: string;
-  backdropGlow: string;
-  backdropEdge: string;
-  skin: string;
-  skinSheen: string;
-  nail: string;
-  lips: string;
-  lipsSheen: string;
-  mouthInterior: string;
-  cuff: string;
-  cuffPiping: string;
-  key: string;
-  rimA: string;
-  rimB: string;
-  bounce: string;
-  hemiSky: string;
-  hemiGround: string;
-  /** Scales hand travel around the signing centre. */
-  amplitude: number;
-  /** Invisible shoulder half-width → how open the posture is. */
-  shoulderX: number;
-  idle: number;
-}
-
 /**
  * Global Cerulean & Teal theme: both editions share the luminous ocean stage;
  * they differ in skin tone, cuffs, lips, posture and the edition pill.
  */
-const EDITION_STYLES: Record<AppMode, EditionStyle> = {
+const EDITION_STYLES = {
   education: {
     badge: 'EDU',
     backdropCore: '#0369A1',
@@ -454,10 +358,10 @@ const CHROME = {
   mark: 'bg-[#0EA5E9] text-white shadow-[0_0_18px_rgba(14,165,233,0.6)]',
   segmentActive: 'bg-[#0284C7] text-white shadow-[0_0_12px_rgba(14,165,233,0.45)] ring-1 ring-[#0EA5E9]',
   thumb: '[&::-webkit-slider-thumb]:bg-[#38BDF8] [&::-moz-range-thumb]:bg-[#38BDF8]',
-} as const;
+};
 
 /** Edition pill colours. */
-const BADGE: Record<AppMode, string> = {
+const BADGE = {
   education: 'bg-[#14B8A6] text-[#03241f]',
   corporate: 'bg-[#38BDF8] text-[#04243a]',
 };
@@ -471,7 +375,7 @@ const ACCENT = '#38BDF8';
 /* World-map motif (simplified continents, equirectangular lon/lat)     */
 /* ------------------------------------------------------------------ */
 
-const CONTINENTS: Array<Array<[number, number]>> = [
+const CONTINENTS = [
   // North America
   [[-168, 65], [-162, 70], [-150, 71], [-140, 69.5], [-125, 70], [-110, 73], [-95, 72], [-82, 73], [-78, 68], [-90, 63], [-82, 59], [-78, 62], [-70, 60], [-64, 60], [-56, 52], [-60, 47], [-66, 44], [-70, 42], [-74, 40], [-76, 35], [-81, 31], [-80, 26], [-82, 25], [-84, 30], [-90, 29], [-97, 27], [-97, 22], [-92, 18], [-87, 21], [-88, 16], [-83, 10], [-79, 9], [-81, 8], [-86, 12], [-92, 15], [-98, 16], [-105, 20], [-110, 23], [-112, 29], [-115, 31], [-117, 32], [-121, 35], [-124, 40], [-124, 46], [-125, 49], [-130, 54], [-135, 58], [-142, 60], [-150, 60], [-152, 58], [-158, 57], [-162, 58], [-165, 62]],
   // Greenland
@@ -504,7 +408,7 @@ const WORLD_MAP_PATH = CONTINENTS.map(
 ).join(' ');
 
 /** Rasterises the vector world-map path into a soft alpha mask texture. */
-function worldMapTexture(): THREE.CanvasTexture {
+function worldMapTexture() {
   const w = 2048;
   const h = 1024;
   const canvas = document.createElement('canvas');
@@ -527,8 +431,8 @@ function worldMapTexture(): THREE.CanvasTexture {
 /* ------------------------------------------------------------------ */
 
 /** Smooth tapered capsule (radius r0 at y=0 → r1 at y=length) with spherical caps. */
-function taperedCapsule(r0: number, r1: number, length: number, radial = 18): THREE.LatheGeometry {
-  const pts: THREE.Vector2[] = [];
+function taperedCapsule(r0, r1, length, radial = 18) {
+  const pts = [];
   const cap = 6;
   for (let i = 0; i <= cap; i++) {
     const a = -Math.PI / 2 + (i / cap) * (Math.PI / 2);
@@ -542,7 +446,7 @@ function taperedCapsule(r0: number, r1: number, length: number, radial = 18): TH
 }
 
 /** Beveled palm slab: narrow at the wrist, wider at the knuckles. Wrist at y=0. */
-function palmGeometry(): THREE.ExtrudeGeometry {
+function palmGeometry() {
   const ww = 0.022;
   const kw = 0.031;
   const h = 0.078;
@@ -570,8 +474,8 @@ function palmGeometry(): THREE.ExtrudeGeometry {
 }
 
 /** Rounded cuff band along +y (0 → height), closed with a soft dome at the far end. */
-function cuffGeometry(radius: number, height: number, edge: number, inner: number): THREE.LatheGeometry {
-  const pts: THREE.Vector2[] = [new THREE.Vector2(inner, 0), new THREE.Vector2(radius - edge, 0)];
+function cuffGeometry(radius, height, edge, inner) {
+  const pts = [new THREE.Vector2(inner, 0), new THREE.Vector2(radius - edge, 0)];
   for (let i = 1; i <= 4; i++) {
     const a = (i / 4) * (Math.PI / 2);
     pts.push(new THREE.Vector2(radius - edge + Math.sin(a) * edge, edge - Math.cos(a) * edge));
@@ -589,13 +493,13 @@ function cuffGeometry(radius: number, height: number, edge: number, inner: numbe
  * One sculpted lip: a swept, tapering cross-section along a cupid's-bow curve.
  * Morph target 0 = "open" (centre travels most, corners stay pinned).
  */
-function lipGeometry(upper: boolean): THREE.BufferGeometry {
+function lipGeometry(upper) {
   const nu = 64;
   const nv = 22;
   const width = 0.064;
-  const positions: number[] = [];
-  const opened: number[] = [];
-  const indices: number[] = [];
+  const positions = [];
+  const opened = [];
+  const indices = [];
 
   for (let i = 0; i <= nu; i++) {
     const u = -1 + (2 * i) / nu;
@@ -638,7 +542,7 @@ function lipGeometry(upper: boolean): THREE.BufferGeometry {
  * Velvety radial backdrop (core → glow → edge), computed per pixel with a
  * smooth falloff curve and ±1.5-level dither so there is no visible banding.
  */
-function backdropTexture(style: EditionStyle): THREE.CanvasTexture {
+function backdropTexture(style) {
   const size = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -735,38 +639,17 @@ const HISTORY = 48;
 /** Body-space (IK space) → stage space: wide and readable, vertically compressed. */
 const STAGE = { sx: 1.25, sy: 0.3, sz: 0.5, y0: -0.19, yRef: -0.2, zRef: 0.3 };
 
-function ikToStage(p: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+function ikToStage(p, out) {
   return out.set(p.x * STAGE.sx, STAGE.y0 + (p.y - STAGE.yRef) * STAGE.sy, (p.z - STAGE.zRef) * STAGE.sz);
 }
 
-function bodyToIk(p: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+function bodyToIk(p, out) {
   // Signer faces +z (the camera), so the signer's right is −x.
   return out.set(-p.x, p.y, p.z + 0.1);
 }
 
-interface HandRig {
-  group: THREE.Group;
-  /** index → pinky; each is [knuckle, middle, tip] joints. */
-  fingers: THREE.Group[][];
-  thumb: THREE.Group[];
-  side: 1 | -1;
-}
-
-/** Per-hand personality so the two hands never mirror each other exactly. */
-interface HandCharacter {
-  ampScale: number;
-  omegaScale: number;
-  /** Body-frame offset. */
-  offset: THREE.Vector3;
-  rollBias: number;
-  phase: number;
-  extraDelayMs: number;
-  /** Multiplies straight-finger extension (non-dominant hand stays a touch relaxed). */
-  relax: number;
-}
-
-const DOMINANT: HandCharacter = { ampScale: 1, omegaScale: 1, offset: new THREE.Vector3(), rollBias: 0, phase: 0, extraDelayMs: 0, relax: 1 };
-const NON_DOMINANT: HandCharacter = {
+const DOMINANT = { ampScale: 1, omegaScale: 1, offset: new THREE.Vector3(), rollBias: 0, phase: 0, extraDelayMs: 0, relax: 1 };
+const NON_DOMINANT = {
   ampScale: 0.93,
   omegaScale: 0.88,
   offset: new THREE.Vector3(0, -0.012, -0.01),
@@ -776,43 +659,14 @@ const NON_DOMINANT: HandCharacter = {
   relax: 0.95,
 };
 
-interface ArmRig {
-  side: 1 | -1;
-  character: HandCharacter;
-  shoulderBase: THREE.Vector3;
-  shoulder: THREE.Vector3;
-  pole: THREE.Vector3;
-  hand: HandRig;
-  /** Live target for the current segment (body frame). */
-  target: ResolvedPose;
-  /** Spring state: wrist position / velocity (IK space). */
-  pos: THREE.Vector3;
-  vel: THREE.Vector3;
-  roll: number;
-  rollVel: number;
-  /** Displayed finger extension + velocity (thumb, index … pinky). */
-  ext: number[];
-  extVel: number[];
-  histT: Float64Array;
-  histExt: Float32Array;
-  histHead: number;
-}
-
-interface HandLayout {
-  scale: number;
-  spread: number;
-  offsetY: number;
-  visible: boolean;
-}
-
 const UPPER_LEN = 0.28;
 const FORE_LEN = 0.27;
 
 /** Three tapered phalanges; joints overlap on spherical caps so bends never gap. */
-function buildFinger(skin: THREE.Material, nail: THREE.Material, len: number, r: number): THREE.Group[] {
+function buildFinger(skin, nail, len, r) {
   const ratios = [0.46, 0.3, 0.24];
   const radii = [r, r * 0.93, r * 0.85, r * 0.74];
-  const joints: THREE.Group[] = [];
+  const joints = [];
   for (let k = 0; k < 3; k++) {
     const joint = new THREE.Group();
     if (k > 0) joint.position.y = len * ratios[k - 1];
@@ -831,12 +685,12 @@ function buildFinger(skin: THREE.Material, nail: THREE.Material, len: number, r:
 }
 
 function buildHand(
-  skin: THREE.Material,
-  nail: THREE.Material,
-  cuffMat: THREE.Material,
-  pipingMat: THREE.Material,
-  side: 1 | -1,
-): HandRig {
+  skin,
+  nail,
+  cuffMat,
+  pipingMat,
+  side,
+) {
   const group = new THREE.Group();
   group.add(new THREE.Mesh(palmGeometry(), skin));
 
@@ -852,7 +706,7 @@ function buildHand(
   const lengths = [0.07, 0.078, 0.073, 0.058];
   const radii = [0.0083, 0.0086, 0.0082, 0.0074];
   const xs = [0.0235, 0.0078, -0.0078, -0.0235]; // index → pinky; thumb sits on +x * side
-  const fingers: THREE.Group[][] = [];
+  const fingers = [];
   for (let i = 0; i < 4; i++) {
     // Subtle knuckle ridge on the back of the hand.
     const knuckle = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 14, 10), skin);
@@ -898,20 +752,20 @@ const tmpQ = new THREE.Quaternion();
 const rollQ = new THREE.Quaternion();
 
 /** Semi-implicit Euler step of a damped spring toward `goal`. */
-function springVec(pos: THREE.Vector3, vel: THREE.Vector3, goal: THREE.Vector3, omega: number, zeta: number, h: number) {
+function springVec(pos, vel, goal, omega, zeta, h) {
   tmpAccel.subVectors(goal, pos).multiplyScalar(omega * omega).addScaledVector(vel, -2 * zeta * omega);
   vel.addScaledVector(tmpAccel, h);
   pos.addScaledVector(vel, h);
 }
 
-function pushHistory(arm: ArmRig, now: number, ext: number[]) {
+function pushHistory(arm, now, ext) {
   arm.histHead = (arm.histHead + 1) % HISTORY;
   arm.histT[arm.histHead] = now;
   for (let f = 0; f < 5; f++) arm.histExt[arm.histHead * 5 + f] = ext[f];
 }
 
 /** Finger target as it was `time` ms ago-ish (newest sample at or before `time`). */
-function sampleHistory(arm: ArmRig, time: number, finger: number): number {
+function sampleHistory(arm, time, finger) {
   let idx = arm.histHead;
   for (let k = 0; k < HISTORY; k++) {
     idx = (arm.histHead - k + HISTORY) % HISTORY;
@@ -924,7 +778,7 @@ function sampleHistory(arm: ArmRig, time: number, finger: number): number {
  * One frame of hand biomechanics: spring-driven wrist + roll, staggered finger
  * springs, idle micro-motion, invisible IK for a natural wrist angle, placement.
  */
-function stepArm(arm: ArmRig, now: number, dt: number, speedK: number, style: EditionStyle, layout: HandLayout, tSec: number) {
+function stepArm(arm, now, dt, speedK, style, layout, tSec) {
   const c = arm.character;
   const pace = Math.pow(speedK, 0.6);
 
@@ -1023,7 +877,7 @@ function stepArm(arm: ArmRig, now: number, dt: number, speedK: number, style: Ed
 /** Stage box that must stay visible; tight so the hands fill ~55–65% of the width. */
 const FRAME = { minX: -0.5, maxX: 0.5, minY: -0.32, maxY: 0.42, planeZ: 0.04 };
 
-function frameCamera(camera: THREE.PerspectiveCamera, aspect: number) {
+function frameCamera(camera, aspect) {
   const tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   const h = FRAME.maxY - FRAME.minY;
   const w = FRAME.maxX - FRAME.minX;
@@ -1040,8 +894,6 @@ function frameCamera(camera: THREE.PerspectiveCamera, aspect: number) {
 /* Component                                                           */
 /* ------------------------------------------------------------------ */
 
-type SegmentKind = 'lead' | 'sign' | 'gap' | 'rest';
-
 export default function AslAvatarCanvas({
   glossTokens,
   facialCue = 'neutral',
@@ -1057,21 +909,21 @@ export default function AslAvatarCanvas({
   showControls = true,
   onTokenChange,
   onSequenceEnd,
-}: AslAvatarCanvasProps) {
-  const stageRef = useRef<HTMLDivElement>(null);
-  const railRef = useRef<HTMLOListElement>(null);
+}) {
+  const stageRef = useRef(null);
+  const railRef = useRef(null);
   const speedId = useId();
   const [activeIndex, setActiveIndex] = useState(-1);
   const [finished, setFinished] = useState(false);
   const [webglError, setWebglError] = useState(false);
   const [speedChoice, setSpeedChoice] = useState(1);
   const [replayNonce, setReplayNonce] = useState(0);
-  const [viewMode, setViewMode] = useState<ViewMode>('both');
+  const [viewMode, setViewMode] = useState('both');
 
-  const resolvedEdition: AppMode = edition ?? (theme === 'kids' ? 'education' : 'corporate');
+  const resolvedEdition = edition ?? (theme === 'kids' ? 'education' : 'corporate');
   const tokensKey = glossTokens.join(' ');
   const sequence = useMemo(() => buildSequence(tokensKey ? tokensKey.split(' ') : []), [tokensKey]);
-  const sequenceRef = useRef<Sequence>(sequence);
+  const sequenceRef = useRef(sequence);
   const playheadRef = useRef(0);
   const endedRef = useRef(false);
   const activeRef = useRef(-1);
@@ -1093,7 +945,7 @@ export default function AslAvatarCanvas({
     const container = stageRef.current;
     if (!container) return;
 
-    let created: THREE.WebGLRenderer | null = null;
+    let created = null;
     try {
       created = new THREE.WebGLRenderer({ antialias: true });
     } catch {
@@ -1169,7 +1021,7 @@ export default function AslAvatarCanvas({
       clearcoat: 0.1,
     });
     const pipingMat = new THREE.MeshStandardMaterial({ color: style.cuffPiping, roughness: 0.4 });
-    const materials: THREE.Material[] = [skinMat, dominantSkinMat, nailMat, lipMat, interiorMat, teethMat, cuffMat, pipingMat];
+    const materials = [skinMat, dominantSkinMat, nailMat, lipMat, interiorMat, teethMat, cuffMat, pipingMat];
 
     /* ---------- three-point studio lighting ---------- */
     scene.add(new THREE.HemisphereLight(style.hemiSky, style.hemiGround, 0.6)); // soft ambient fill
@@ -1208,7 +1060,7 @@ export default function AslAvatarCanvas({
     lipsRig.add(interior, teeth, upperLip, lowerLip);
 
     /* ---------- floating hands ---------- */
-    const makeArm = (side: 1 | -1): ArmRig => {
+    const makeArm = (side) => {
       // side +1 = signer's right / dominant (stage −x)
       const character = side === 1 ? DOMINANT : NON_DOMINANT;
       const shoulderBase = new THREE.Vector3(-style.shoulderX * side, 0.25, 0);
@@ -1263,18 +1115,18 @@ export default function AslAvatarCanvas({
     let focusHands = propsRef.current.viewMode === 'hands' ? 1 : 0;
     let focusLips = propsRef.current.viewMode === 'lips' ? 1 : 0;
     // Lip muscle springs.
-    const lip: Viseme = { ...VIS_REST };
-    const lipVel: Viseme = vis(0, 0, 0, 0, 0);
-    const lipTarget: Viseme = { ...VIS_REST };
+    const lip = { ...VIS_REST };
+    const lipVel = vis(0, 0, 0, 0, 0);
+    const lipTarget = { ...VIS_REST };
     const glowWarm = new THREE.Color('#ffb46b');
     const glowAmber = new THREE.Color('#f59e0b');
-    const layout: HandLayout = { scale: HAND_SCALE, spread: 1, offsetY: 0, visible: true };
+    const layout = { scale: HAND_SCALE, spread: 1, offsetY: 0, visible: true };
     const handBox = new THREE.Box3();
     const lipBox = new THREE.Box3();
 
-    const setRest = (arm: ArmRig) => resolveInto(arm.side === 1 ? REST_RIGHT : REST_LEFT, arm.target);
+    const setRest = (arm) => resolveInto(arm.side === 1 ? REST_RIGHT : REST_LEFT, arm.target);
 
-    const frame = (now: number) => {
+    const frame = (now) => {
       const dtMs = Math.min(100, now - last);
       const dt = dtMs / 1000;
       last = now;
@@ -1290,7 +1142,7 @@ export default function AslAvatarCanvas({
       const looping = p.loop && seq.total > 0;
       const t = looping && playhead >= 0 ? playhead % cycleLen : playhead;
 
-      let kind: SegmentKind = 'rest';
+      let kind = 'rest';
       let idx = -1;
       if (items.length > 0 && (t < 0 || (looping && t >= cycleLen - LEAD_IN_MS))) {
         kind = 'lead';
