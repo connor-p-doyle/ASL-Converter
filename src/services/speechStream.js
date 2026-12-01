@@ -4,7 +4,7 @@
  * Two audio paths:
  *  - 'mic'      → getUserMedia for the level meter + the browser Web Speech API
  *                 for free, low-latency transcription (Chrome / Edge).
- *  - 'meeting_tab' → getDisplayMedia({ video: true, audio: true }). The user picks
+ *  - 'meeting_tab' → getDisplayMedia for tab audio. The user picks
  *                 the Zoom / Teams / Meet / Slack browser tab and ticks "Share tab audio". The Web Speech API
  *                 can't read a MediaStream, so we record short audio chunks and
  *                 send them to the Track 1 Python service for transcription.
@@ -39,13 +39,23 @@ export async function captureMicStream() {
 }
 
 /**
- * Prompts the user to share a tab/screen. Chrome only exposes audio for tabs
- * (and whole screens on Windows) and only if "Share tab audio" is ticked.
+ * Requests browser-tab audio and checks the selected surface before recording.
  */
 export async function captureMeetingTabStream() {
-  const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+  const stream = await navigator.mediaDevices.getDisplayMedia({
+    video: { displaySurface: 'browser' },
+    audio: true,
+    systemAudio: 'exclude',
+    monitorTypeSurfaces: 'exclude',
+    surfaceSwitching: 'exclude',
+  });
+  const [displayTrack] = stream.getVideoTracks();
+  if (displayTrack?.getSettings?.()?.displaySurface !== 'browser') {
+    stopTracks(stream);
+    throw new Error('Choose the meeting’s browser tab to share its audio.');
+  }
   if (stream.getAudioTracks().length === 0) {
-    stream.getTracks().forEach((t) => t.stop());
+    stopTracks(stream);
     throw new Error(
       'No audio in the shared tab. Pick the meeting tab (Zoom, Teams, Meet or Slack) and tick "Share tab audio".',
     );
@@ -329,7 +339,7 @@ export function useSpeechStream({
       stop();
       const message =
         err instanceof DOMException && err.name === 'NotAllowedError'
-          ? 'Permission denied. Allow mic / screen sharing and try again.'
+          ? 'Permission denied. Allow microphone or tab sharing and try again.'
           : err instanceof Error
             ? err.message
             : String(err);

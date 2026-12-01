@@ -1,21 +1,19 @@
-
 import json
 import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from pathlib import Path
+from hmac import compare_digest
 from typing import Annotated, Literal
 
 import httpx
-from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StringConstraints
 
-load_dotenv(Path(__file__).resolve().parents[1] / ".env.local")
+from .security import PaidRequestGuard, allowed_origins, gateway_token
 
 logger = logging.getLogger(__name__)
 GLOSS_MODEL = "claude-opus-5-5"
@@ -23,19 +21,23 @@ CLAUDE_URL = "https://api.anthropic.com/v1/messages?beta=true"
 DEFAULT_STT_URL = "https://api.openai.com/v1/audio/transcriptions"
 DEFAULT_STT_MODEL = "whisper-1"
 MAX_AUDIO_BYTES = 25_000_000
-LOCAL_ORIGINS = ",".join(
-    [
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:4173",
-        "http://127.0.0.1:4173",
-    ]
-)
-ALLOWED_ORIGINS = [
-    origin.strip()
-    for origin in os.getenv("TRACK1_ALLOWED_ORIGINS", LOCAL_ORIGINS).split(",")
-    if origin.strip()
-]
+# JSON may use 12 bytes to encode a non-BMP Unicode character as escapes.
+MAX_GLOSS_BODY_BYTES = 650_000
+MAX_UPLOAD_BODY_BYTES = MAX_AUDIO_BYTES + 65_536
+AUDIO_EXTENSIONS = {
+    "audio/flac": "flac",
+    "audio/mpeg": "mp3",
+    "audio/mp3": "mp3",
+    "audio/m4a": "m4a",
+    "audio/mp4": "mp4",
+    "audio/ogg": "ogg",
+    "audio/wav": "wav",
+    "audio/webm": "webm",
+    "audio/x-m4a": "m4a",
+    "audio/x-wav": "wav",
+}
+API_TOKEN = gateway_token()
+ALLOWED_ORIGINS = allowed_origins(gateway=bool(API_TOKEN))
 
 SYSTEM_PROMPT = """You convert spoken English into ASL gloss for a live signing avatar used by Deaf and hard-of-hearing people.
 
@@ -73,24 +75,24 @@ class GlossRequest(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(follow_redirects=False, trust_env=False) as client:
         app.state.provider_client = client
         yield
 
 
-async def validate_origin(request: Request) -> None:
-    # A browser can submit multipart forms without first making a CORS preflight.
-    origin = request.headers.get("origin")
-    if origin is not None and origin not in ALLOWED_ORIGINS and "*" not in ALLOWED_ORIGINS:
-        raise HTTPException(403, "Origin is not allowed.")
-
-
-app = FastAPI(lifespan=lifespan, dependencies=[Depends(validate_origin)])
+app = FastAPI(
+    lifespan=lifespan,
+    redirect_slashes=False,
+    openapi_url=None if API_TOKEN else "/openapi.json",
+    telemetry={"tracing": False, "metrics": False, "logs": False, "auto_configure": False},
+)
+app.add_middleware(PaidRequestGuard, origins=ALLOWED_ORIGINS, token=API_TOKEN)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_methods=["POST"],
     allow_headers=["Content-Type"],
+    expose_headers=["Retry-After"],
 )
 
 
@@ -131,7 +133,7 @@ def read_gloss(message: object) -> dict[str, object]:
     }
 
 
-@app.post("/api/gloss")
+@app.post("/api/gloss", max_body_size=MAX_GLOSS_BODY_BYTES)
 async def generate_gloss(payload: GlossRequest, request: Request) -> dict[str, object]:
     key = os.getenv("TRACK1_LLM_API_KEY", "").strip()
     if not key:
@@ -171,11 +173,49 @@ async def generate_gloss(payload: GlossRequest, request: Request) -> dict[str, o
         raise HTTPException(502, "Gloss generation failed.") from None
 
 
-@app.post("/api/transcribe")
-async def transcribe_audio(request: Request, file: Annotated[UploadFile, File()]) -> dict[str, str]:
-    key = os.getenv("TRACK1_STT_API_KEY", "").strip()
+def stt_provider() -> tuple[httpx.URL, str]:
+    raw_endpoint = os.getenv("TRACK1_STT_API_URL", "").strip() or DEFAULT_STT_URL
+    try:
+        endpoint = httpx.URL(raw_endpoint)
+    except (httpx.InvalidURL, ValueError):
+        raise HTTPException(503, "Transcription provider is not configured.") from None
+
+    if (
+        endpoint.scheme != "https"
+        or not endpoint.host
+        or endpoint.port not in (None, 443)
+        or endpoint.userinfo
+        or any(char in raw_endpoint for char in "\\@?#")
+    ):
+        raise HTTPException(503, "Transcription provider is not configured.")
+
+    openai_key = os.getenv("TRACK1_STT_API_KEY", "").strip()
+    if endpoint.host == "api.openai.com":
+        key = openai_key
+    else:
+        allowed_hosts = {
+            host.strip().lower()
+            for host in os.getenv("TRACK1_STT_ALLOWED_HOSTS", "").split(",")
+        }
+        key = os.getenv("TRACK1_STT_CUSTOM_API_KEY", "").strip()
+        if endpoint.host not in allowed_hosts or compare_digest(key.encode(), openai_key.encode()):
+            raise HTTPException(503, "Transcription provider is not configured.")
     if not key:
         raise HTTPException(503, "Transcription provider is not configured.")
+    return endpoint, key
+
+
+@app.post(
+    "/api/transcribe",
+    max_body_size=MAX_UPLOAD_BODY_BYTES,
+    form_limits={"max_files": 1, "max_fields": 0},
+)
+async def transcribe_audio(request: Request, file: Annotated[UploadFile, File()]) -> dict[str, str]:
+    endpoint, key = stt_provider()
+    mime_type = (file.content_type or "").partition(";")[0].strip().lower()
+    extension = AUDIO_EXTENSIONS.get(mime_type)
+    if extension is None:
+        raise HTTPException(415, "Unsupported audio format.")
 
     audio = await file.read(MAX_AUDIO_BYTES + 1)
     if not audio:
@@ -183,7 +223,6 @@ async def transcribe_audio(request: Request, file: Annotated[UploadFile, File()]
     if len(audio) > MAX_AUDIO_BYTES:
         raise HTTPException(413, "Audio file exceeds 25 MB.")
 
-    endpoint = os.getenv("TRACK1_STT_API_URL", "").strip() or DEFAULT_STT_URL
     model = os.getenv("TRACK1_STT_MODEL", "").strip() or DEFAULT_STT_MODEL
     client: httpx.AsyncClient = request.app.state.provider_client
     try:
@@ -191,7 +230,7 @@ async def transcribe_audio(request: Request, file: Annotated[UploadFile, File()]
             endpoint,
             headers={"Authorization": f"Bearer {key}"},
             data={"model": model},
-            files={"file": (file.filename or "chunk.webm", audio, file.content_type)},
+            files={"file": (f"chunk.{extension}", audio, mime_type)},
             timeout=25.0,
         )
         response.raise_for_status()

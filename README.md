@@ -81,7 +81,7 @@ python -m pip install -r backend/requirements.txt
 python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
 ```
 
-Run `npm run dev` in a second terminal. Local access requires a loopback client and an allowed local browser origin. The defaults cover localhost, 127.0.0.1, and IPv6 loopback on ports 5173 and 4173. Keep this local mode off public ports and tunnels.
+Run `npm run dev` in a second terminal. Local access requires a loopback client and an allowed local browser origin. The defaults cover localhost, 127.0.0.1, and IPv6 loopback on ports 5173 and 4173. Use `localhost` as the API hostname when connecting to a separate IPv6 loopback backend. Keep this local mode off public ports and tunnels.
 
 The service defaults to OpenAI `whisper-1`. For a compatible transcription provider, set `TRACK1_STT_API_URL` to its HTTPS endpoint on port 443, set its exact hostname in `TRACK1_STT_ALLOWED_HOSTS`, and provide a dedicated `TRACK1_STT_CUSTOM_API_KEY`. The URL must omit credentials, a query, and a fragment. `TRACK1_STT_MODEL` can override the model.
 

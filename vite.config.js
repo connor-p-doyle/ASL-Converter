@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { parseEnv } from 'node:util';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -12,7 +13,7 @@ const publicEnvNames = [
 ];
 
 const track1UrlName = 'VITE_TRACK1_API_URL';
-const loopbackHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
+const loopbackHosts = new Set(['localhost', '127.0.0.1']);
 const sameOriginBase = 'https://same-origin.invalid';
 const serverSecretNames = [
   'TRACK1_API_TOKEN',
@@ -74,13 +75,15 @@ function parsePublicApiUrl(value) {
     } else if (/^https?:\/\//i.test(value)) {
       const url = new URL(value);
       const secure = url.protocol === 'https:' || loopbackHosts.has(url.hostname);
-      const validHost = /^[a-z\d.-]+$|^\[[a-f\d:]+\]$/i.test(url.hostname);
+      // CSP supports 127.0.0.1 as a literal host source. Other IPs need a same-origin API path or a hostname.
+      const validHost = /^[a-z\d.-]+$/i.test(url.hostname)
+        && (isIP(url.hostname) === 0 || url.hostname === '127.0.0.1');
       if (secure && validHost && !url.username && !url.password) return { base: url.href, origin: url.origin };
     }
   } catch {
     // Never put the configured value in a build error.
   }
-  throw new Error(`${track1UrlName} must be a public root-relative path, HTTPS URL, or loopback HTTP URL without credentials, query, or fragment.`);
+  throw new Error(`${track1UrlName} must be a public root-relative path, an HTTPS URL with a hostname, or a localhost/127.0.0.1 URL. Omit credentials, queries, and fragments.`);
 }
 
 function productionSecurityPolicy(connections) {

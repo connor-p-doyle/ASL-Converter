@@ -143,7 +143,10 @@ class PaidRouteSecurityTests(unittest.IsolatedAsyncioTestCase):
             pending = asyncio.create_task(client.post("/api/gloss", headers=ORIGIN, json=GLOSS))
             try:
                 await asyncio.wait_for(entered.wait(), timeout=2)
-                self.assertEqual((await client.post("/api/gloss", headers=ORIGIN, json=GLOSS)).status_code, 429)
+                response = await asyncio.wait_for(
+                    client.post("/api/gloss", headers=ORIGIN, json=GLOSS), timeout=2
+                )
+                self.assertEqual(response.status_code, 429)
             finally:
                 release.set()
                 self.assertEqual((await pending).status_code, 200)
