@@ -2,30 +2,42 @@
  * Camera-based sign checking for Sign practice.
  *
  * Uses MediaPipe Hand Landmarker (21 landmarks per hand, runs locally in the
- * browser; only the model and WASM runtime are downloaded) and compares the
+ * browser using same-origin assets) and compares the
  * signer's hand against the target sign from the ASL sign library:
  *  - handshape: per-finger extension measured from joint angles vs. HANDSHAPE_FINGERS
  *  - location:  hand height in the frame vs. the sign's starting location
  *  - hands:     two-handed signs need both hands in view
  * It checks the sign's starting pose (handshape + place), not its movement.
  */
+import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url&no-inline';
+import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url&no-inline';
 import { HANDSHAPE_FINGERS, LETTER_HANDSHAPES, getSign, normalizeGloss } from '../data/aslSignLibrary';
 
-/** Keep in sync with the installed @mediapipe/tasks-vision version (package.json). */
-const MEDIAPIPE_VERSION = '1.2.3';
-const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`;
-const MODEL_URL =
-  'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const MODEL_URL = `${import.meta.env.BASE_URL}mediapipe/hand_landmarker.task`;
+const MODEL_INTEGRITY = 'sha256-+8KjAIDDxVcJO13fwzRpgTLrNBBEzO4yLM+LzzYHzeE=';
 
 let landmarkerPromise = null;
+
+async function loadHandModel() {
+  const response = await fetch(MODEL_URL, {
+    mode: 'same-origin',
+    redirect: 'error',
+    integrity: MODEL_INTEGRITY,
+  });
+  if (!response.ok) throw new Error('Could not load the bundled hand model.');
+  return new Uint8Array(await response.arrayBuffer());
+}
 
 /** Lazily loads (once) the hand landmarker; tries the GPU delegate, then CPU. */
 export function loadHandLandmarker() {
   landmarkerPromise ??= (async () => {
-    const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
-    const fileset = await FilesetResolver.forVisionTasks(WASM_URL);
+    const [{ HandLandmarker }, modelAssetBuffer] = await Promise.all([
+      import('@mediapipe/tasks-vision'),
+      loadHandModel(),
+    ]);
+    const fileset = { wasmLoaderPath, wasmBinaryPath };
     const options = (delegate) => ({
-      baseOptions: { modelAssetPath: MODEL_URL, delegate },
+      baseOptions: { modelAssetBuffer, delegate },
       runningMode: 'VIDEO',
       numHands: 2,
       minHandDetectionConfidence: 0.6,

@@ -8,7 +8,7 @@
  * is held briefly. Fingerspelled words are checked letter by letter.
  * Video never leaves the browser.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Camera, CameraOff, Hand, LoaderCircle, ScanSearch, Square, Star } from 'lucide-react';
 import { getSign } from '../../data/aslSignLibrary';
 import {
@@ -52,11 +52,13 @@ function drawHands(canvas, hands, matched) {
   }
 }
 
-export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' }) {
+export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids', cameraEnabled = true }) {
   const classroom = level === 'classroom';
+  const cameraSessionRef = useRef(null);
   const videoRef = useRef(null);
   const overlayRef = useRef(null);
   const [stream, setStream] = useState(null);
+  const [startingCamera, setStartingCamera] = useState(false);
   const [error, setError] = useState(null);
   const [tracker, setTracker] = useState('idle');
   const [checking, setChecking] = useState(false);
@@ -74,13 +76,37 @@ export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' 
   const loopRef = useRef({ steps, stepIndex, onSuccess, targetGloss });
   loopRef.current = { steps, stepIndex, onSuccess, targetGloss };
 
-  // Attach the stream to the <video>.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (videoRef.current) videoRef.current.srcObject = stream;
   }, [stream]);
 
-  // Stop the camera on unmount / when the stream is replaced.
-  useEffect(() => () => stream?.getTracks().forEach((t) => t.stop()), [stream]);
+  const releaseCamera = useCallback(() => {
+    const session = cameraSessionRef.current;
+    cameraSessionRef.current = null;
+    if (!session) return;
+    session.controller.abort();
+    session.stream?.getTracks().forEach((track) => track.stop());
+    if (videoRef.current) videoRef.current.srcObject = null;
+  }, []);
+
+  const stopCamera = useCallback(() => {
+    releaseCamera();
+    setChecking(false);
+    setStartingCamera(false);
+    setStream(null);
+  }, [releaseCamera]);
+
+  useLayoutEffect(() => {
+    window.addEventListener('pagehide', stopCamera);
+    return () => {
+      window.removeEventListener('pagehide', stopCamera);
+      releaseCamera();
+    };
+  }, [releaseCamera, stopCamera]);
+
+  useLayoutEffect(() => {
+    if (!cameraEnabled) stopCamera();
+  }, [cameraEnabled, stopCamera]);
 
   // New word → new attempt.
   useEffect(() => {
@@ -91,7 +117,9 @@ export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' 
 
   // Detection loop: runs only while checking with the camera on.
   useEffect(() => {
-    if (!checking || !stream) return;
+    const session = cameraSessionRef.current;
+    if (!checking || !stream || session?.stream !== stream) return;
+    const signal = session.controller.signal;
     let landmarker = null;
     let raf = 0;
     let cancelled = false;
@@ -100,7 +128,7 @@ export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' 
     let lastUiUpdate = 0;
 
     const tick = () => {
-      if (cancelled) return;
+      if (cancelled || signal.aborted) return;
       const video = videoRef.current;
       const canvas = overlayRef.current;
       const { steps: liveSteps, stepIndex: liveIndex } = loopRef.current;
@@ -148,16 +176,16 @@ export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' 
     setTracker((t) => (t === 'ready' ? t : 'loading'));
     loadHandLandmarker()
       .then((lm) => {
-        if (cancelled) return;
+        if (cancelled || signal.aborted) return;
         landmarker = lm;
         setTracker('ready');
         raf = requestAnimationFrame(tick);
       })
       .catch(() => {
-        if (cancelled) return;
+        if (cancelled || signal.aborted) return;
         setTracker('error');
         setChecking(false);
-        setError('Could not load the hand tracker. Check your internet connection and try again.');
+        setError('Could not load the hand tracker. Reload this page and try again.');
       });
 
     return () => {
@@ -169,17 +197,31 @@ export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' 
   }, [checking, stream]);
 
   const toggleCamera = async () => {
-    if (stream) {
-      setChecking(false);
-      setStream(null);
+    if (!cameraEnabled) return;
+    if (cameraSessionRef.current) {
+      stopCamera();
       return;
     }
+    const session = { controller: new AbortController(), stream: null };
+    const signal = session.controller.signal;
+    cameraSessionRef.current = session;
+    setStartingCamera(true);
     try {
       setError(null);
-      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 } });
-      setStream(s);
+      const camera = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 } });
+      if (signal.aborted) {
+        camera.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      session.stream = camera;
+      camera.getTracks().forEach((track) => track.addEventListener('ended', stopCamera, { signal }));
+      setStream(camera);
     } catch {
+      if (signal.aborted) return;
+      stopCamera();
       setError(classroom ? 'Camera is blocked. Allow camera access in the browser to practise.' : 'Camera is blocked. Ask a grown-up to allow it in the browser!');
+    } finally {
+      if (!signal.aborted) setStartingCamera(false);
     }
   };
 
@@ -280,7 +322,7 @@ export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' 
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-2 text-slate-400">
               <CameraOff className="h-10 w-10" />
-              <span className="text-sm font-bold">Camera is off</span>
+              <span className="text-sm font-bold">{startingCamera ? 'Waiting for camera permission…' : 'Camera is off'}</span>
             </div>
           )}
 
@@ -333,10 +375,11 @@ export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' 
         <button
           type="button"
           onClick={toggleCamera}
+          disabled={!cameraEnabled}
           className="flex items-center gap-2 rounded-full bg-slate-100 px-4 py-2 font-bold text-slate-700 hover:bg-slate-200"
         >
-          {stream ? <CameraOff className="h-5 w-5" /> : <Camera className="h-5 w-5" />}
-          {stream ? 'Camera off' : 'Turn on camera'}
+          {stream || startingCamera ? <CameraOff className="h-5 w-5" /> : <Camera className="h-5 w-5" />}
+          {startingCamera ? 'Cancel camera request' : stream ? 'Turn off camera' : 'Turn on camera'}
         </button>
         <button
           type="button"
@@ -349,7 +392,7 @@ export default function PracticeMirror({ targetGloss, onSuccess, level = 'kids' 
         </button>
       </div>
       <p className="mt-2 text-xs font-semibold text-slate-500">
-        Checks your handshape and where you start the sign (not the movement). Video stays on this device.
+        Checks your starting handshape and position. Camera images are processed on this device.
       </p>
     </div>
   );

@@ -12,7 +12,6 @@ export const initialVoiceOsState = {
   facialCue: 'neutral',
   emotionTag: 'CALM',
   kidVisualPrompt: '',
-  isListening: false,
   audioSource: 'meeting_tab',
   meetingPlatform: 'zoom',
   learnerLevel: 'kids',

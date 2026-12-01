@@ -7,12 +7,14 @@ ASL-first real-time translation overlay (Vite + React + JavaScript + Tailwind v4
 
 ## Teammate Quickstart
 
+Use a supported Node.js LTS release, version 22 or newer. [Node.js releases](https://nodejs.org/en/about/previous-releases)
+
 Copy and paste these into your terminal. Replace `your-name` with your own name, e.g. `git checkout -b priya`.
 
 ```bash
 git clone https://github.com/connor-p-doyle/ASL-Converter.git
 cd ASL-Converter
-npm install
+npm ci
 git checkout -b your-name
 npm run dev
 ```
@@ -26,7 +28,7 @@ Then open the local URL that `npm run dev` prints (usually http://localhost:5173
 - `src/services/aslGlossEngine.js`
 - `src/components/ui/AudioSourcePicker.jsx`
 - `backend/` (Python API for Claude gloss and meeting-tab transcription)
-- `.env.local` (copied from `.env.example`; never committed)
+- `.env.local` for public frontend settings (copied from `.env.example`)
 
 **Track 2 — 3D Avatar & Sign Library**
 - `src/components/avatar/AslAvatarCanvas.jsx`
@@ -53,7 +55,7 @@ The avatar is passed into the Corporate and Education layouts as a `signerViewpo
 ## Setup
 
 ```bash
-npm install
+npm ci
 npm run dev
 npm run build
 ```
@@ -62,24 +64,43 @@ Use Chrome or Edge. Typed input and demos work with the local gloss engine. Mic 
 
 ### Track 1 Python service
 
-Run the Python API to enable Claude gloss, meeting-tab transcription, or both. From the repository root, copy `.env.example` to `.env.local` and set `VITE_TRACK1_API_URL=http://127.0.0.1:8000`.
+Typed input and demos work with the local gloss engine. To enable Claude gloss or meeting-tab transcription, copy `.env.example` to `.env.local` for the public frontend settings and restart Vite. Use literal values in the frontend environment file. Use `VITE_TRACK1_API_URL=http://127.0.0.1:8000` for local development.
 
-- For Claude gloss, set `TRACK1_LLM_API_KEY` and `VITE_TRACK1_LLM_ENABLED=true`.
-- For meeting-tab transcription, set `TRACK1_STT_API_KEY` and `VITE_TRACK1_STT_ENABLED=true`. Choose **Share tab audio** in the browser's share dialog. The service defaults to `whisper-1` and accepts `TRACK1_STT_MODEL` and `TRACK1_STT_API_URL` overrides for compatible providers.
-- If you used the previous setup, replace the `VITE_` prefix on `VITE_LLM_API_KEY`, `VITE_STT_API_KEY`, and `VITE_STT_API_URL` with `TRACK1_`.
+- For Claude gloss, set `VITE_TRACK1_LLM_ENABLED=true` in the frontend and provide `TRACK1_LLM_API_KEY` to the Python process. This sends transcripts to Anthropic.
+- For meeting-tab transcription, set `VITE_TRACK1_STT_ENABLED=true` in the frontend and provide `TRACK1_STT_API_KEY` to Python. Choose **Share tab audio** in the browser dialog. This sends audio clips to the transcription provider.
+- Browser microphone recognition can use a cloud speech service independently of Track 1. The consent prompt offers on-device speech when the browser supports it. That choice requires an installed language pack. Sign practice runs locally with the bundled MediaPipe runtime and verified model.
 
-Keep provider API keys in the Python environment or the Git-ignored `.env.local`. The public browser settings are `VITE_TRACK1_API_URL`, `VITE_TRACK1_LLM_ENABLED`, `VITE_TRACK1_STT_ENABLED`, and `VITE_EDU_OPENVERSE`.
+Set credentials in the backend terminal's process environment or a deployment secret store. Keep `.env.local` for public settings, especially when the checkout is synced through OneDrive. The backend reads its settings from the process environment. Remove any stored server credentials from older frontend environment files before starting Vite.
 
-Create and activate a virtual environment before installing the Python dependencies. In PowerShell, use `.venv\Scripts\python.exe` in place of `python` for the last two commands.
+Use Python 3.11 or newer. Create a virtual environment and install the exact versions in `backend/requirements.txt`. In PowerShell, use `.venv\Scripts\python.exe` in place of `python` after creating the environment.
 
 ```sh
 python -m venv .venv
 source .venv/bin/activate   # macOS/Linux
 python -m pip install -r backend/requirements.txt
-python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
 ```
 
-Run `npm run dev` in a second terminal and restart Vite after editing `.env.local`. The API accepts the default local Vite origins on ports 5173 and 4173. For a custom frontend origin, set `TRACK1_ALLOWED_ORIGINS` to a comma-separated list of frontend origins.
+Run `npm run dev` in a second terminal. Local access requires a loopback client and an allowed local browser origin. The defaults cover localhost, 127.0.0.1, and IPv6 loopback on ports 5173 and 4173. Keep this local mode off public ports and tunnels.
+
+The service defaults to OpenAI `whisper-1`. For a compatible transcription provider, set `TRACK1_STT_API_URL` to its HTTPS endpoint on port 443, set its exact hostname in `TRACK1_STT_ALLOWED_HOSTS`, and provide a dedicated `TRACK1_STT_CUSTOM_API_KEY`. The URL must omit credentials, a query, and a fragment. `TRACK1_STT_MODEL` can override the model.
+
+### Network deployment
+
+Serve the app over HTTPS behind a gateway that authenticates each user before forwarding the paid API routes. Serve the API on the same origin and build with `VITE_TRACK1_API_URL=/`. The gateway must strip incoming `X-Track1-Token` values and inject its own after authentication. Configure the same random `TRACK1_API_TOKEN` of 32 to 256 printable, non-space ASCII characters in Python and the gateway's secret store. Set `TRACK1_ALLOWED_ORIGINS` to the exact HTTPS frontend origin. Restrict the upstream port to the gateway. If the gateway uses login cookies, require the exact frontend Origin on browser POST requests as part of its CSRF protection.
+
+Set per-user request and spending limits at the gateway or provider. The backend has process-local caps across both routes. `TRACK1_MAX_REQUESTS_PER_MINUTE`, `TRACK1_MAX_REQUESTS_PER_DAY`, and `TRACK1_MAX_IN_FLIGHT` override their defaults of 120, 3600, and 8. Apply gateway limits across all workers.
+
+The production HTML includes a resource Content Security Policy. Set these response headers on the HTTPS host to enforce framing, browser permissions, and transport policy.
+
+```text
+Content-Security-Policy: frame-ancestors 'none'
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Permissions-Policy: camera=(self), microphone=(self), display-capture=(self), on-device-speech-recognition=(self)
+Referrer-Policy: no-referrer
+Strict-Transport-Security: max-age=31536000
+```
 
 ## Data flow
 

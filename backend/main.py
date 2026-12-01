@@ -1,4 +1,3 @@
-"""Track 1 API for gloss generation and meeting-tab transcription."""
 
 import json
 import logging

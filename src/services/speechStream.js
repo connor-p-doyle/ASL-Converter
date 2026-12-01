@@ -12,7 +12,7 @@
  * Public surface used by App.jsx: `useSpeechStream`. Everything else is exported
  * so it can be unit-tested or reused.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 /* ------------------------------------------------------------------ */
 /* Web Speech API                                                     */
@@ -22,6 +22,10 @@ export function getSpeechRecognitionCtor() {
   if (typeof window === 'undefined') return null;
   const w = window;
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+function supportsLocalRecognition(Ctor) {
+  return Boolean(Ctor && 'processLocally' in Ctor.prototype && typeof Ctor.available === 'function');
 }
 
 /* ------------------------------------------------------------------ */
@@ -88,14 +92,16 @@ export function startLevelMeter(stream, onLevel) {
 /* Speech-to-text for tab audio                                        */
 /* ------------------------------------------------------------------ */
 
-const track1ApiUrl = import.meta.env.VITE_TRACK1_API_URL?.trim().replace(/\/+$/, '') || '';
+const configuredApiBase = import.meta.env.VITE_TRACK1_API_URL?.trim() || '';
+const track1ApiUrl = configuredApiBase.replace(/\/+$/, '');
 const audioExtensions = { 'audio/ogg': 'ogg', 'audio/mp4': 'mp4' };
 
-export const hasTabSttKey = Boolean(track1ApiUrl) && import.meta.env.VITE_TRACK1_STT_ENABLED === 'true';
+export const hasTabSttKey = Boolean(configuredApiBase) && import.meta.env.VITE_TRACK1_STT_ENABLED === 'true';
 
 /** Sends one standalone audio clip to the Python transcription route. */
-export async function transcribeAudioBlob(blob) {
+export async function transcribeAudioBlob(blob, signal) {
   if (!hasTabSttKey) return '';
+  signal?.throwIfAborted();
   const mediaType = blob.type.split(';', 1)[0];
   const extension = audioExtensions[mediaType] ?? 'webm';
   const form = new FormData();
@@ -103,7 +109,8 @@ export async function transcribeAudioBlob(blob) {
   const res = await fetch(`${track1ApiUrl}/api/transcribe`, {
     method: 'POST',
     body: form,
-    signal: AbortSignal.timeout(30_000),
+    redirect: 'error',
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000),
   });
   if (res.status === 503) throw new Error('Speech-to-text is unavailable. Check the Track 1 transcription settings.');
   if (!res.ok) throw new Error(`Speech-to-text failed (HTTP ${res.status})`);
@@ -112,6 +119,30 @@ export async function transcribeAudioBlob(blob) {
     throw new Error('Speech-to-text returned an unexpected response');
   }
   return result.text.trim();
+}
+
+function stopTracks(stream) {
+  stream?.getTracks().forEach((track) => track.stop());
+}
+
+function releaseSession(session) {
+  session.controller.abort();
+  window.clearTimeout(session.timer);
+  stopTracks(session.stream);
+  session.stopMeter?.();
+
+  const { recognition, recorder } = session;
+  if (recognition) {
+    recognition.onresult = null;
+    recognition.onerror = null;
+    recognition.onend = null;
+    recognition.abort();
+  }
+  if (recorder) {
+    recorder.ondataavailable = null;
+    recorder.onstop = null;
+    if (recorder.state !== 'inactive') recorder.stop();
+  }
 }
 
 function pickRecorderMime() {
@@ -126,52 +157,50 @@ function pickRecorderMime() {
 export function useSpeechStream({
   source,
   onFinalTranscript,
+  onSessionEnd,
   lang = 'en-US',
   chunkMs = 4000,
 }) {
   const [isListening, setIsListening] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
   const [interimTranscript, setInterimTranscript] = useState('');
   const [audioLevel, setAudioLevel] = useState(0);
   const [error, setError] = useState(null);
 
-  const listeningRef = useRef(false);
-  const streamRef = useRef(null);
-  const recognitionRef = useRef(null);
-  const recorderRef = useRef(null);
-  const stopMeterRef = useRef(null);
+  const sessionRef = useRef(null);
   const onFinalRef = useRef(onFinalTranscript);
-  onFinalRef.current = onFinalTranscript;
+  const onSessionEndRef = useRef(onSessionEnd);
+  useLayoutEffect(() => {
+    onFinalRef.current = onFinalTranscript;
+    onSessionEndRef.current = onSessionEnd;
+  }, [onFinalTranscript, onSessionEnd]);
 
-  const stop = useCallback(() => {
-    listeningRef.current = false;
-    const rec = recognitionRef.current;
-    if (rec) {
-      rec.onend = null;
-      rec.stop();
-      recognitionRef.current = null;
-    }
-    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
-      recorderRef.current.stop();
-    }
-    recorderRef.current = null;
-    stopMeterRef.current?.();
-    stopMeterRef.current = null;
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
-    setIsListening(false);
-    setInterimTranscript('');
+  const release = useCallback(() => {
+    const session = sessionRef.current;
+    sessionRef.current = null;
+    if (session) releaseSession(session);
+    return Boolean(session);
   }, []);
 
-  const startMicRecognition = useCallback(() => {
-    const Ctor = getSpeechRecognitionCtor();
-    if (!Ctor) {
-      throw new Error('Live mic captions need Chrome or Edge (Web Speech API). Try a demo sentence.');
-    }
-    const rec = new Ctor();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.lang = lang;
-    rec.onresult = (event) => {
+  const stop = useCallback(() => {
+    const hadSession = release();
+    setIsStarting(false);
+    setIsListening(false);
+    setInterimTranscript('');
+    if (hadSession) onSessionEndRef.current?.();
+    return hadSession;
+  }, [release]);
+
+  const startMicRecognition = useCallback((session, Ctor, local) => {
+    const signal = session.controller.signal;
+    const recognition = new Ctor();
+    session.recognition = recognition;
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = lang;
+    if (local) recognition.processLocally = true;
+    recognition.onresult = (event) => {
+      if (signal.aborted) return;
       let interim = '';
       let final = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -183,78 +212,120 @@ export function useSpeechStream({
       setInterimTranscript(interim);
       if (final.trim()) onFinalRef.current(final.trim());
     };
-    rec.onerror = (event) => {
-      if (event.error === 'no-speech' || event.error === 'aborted') return;
-      setError(`Speech recognition error: ${event.error}`);
+    recognition.onerror = (event) => {
+      if (signal.aborted || event.error === 'no-speech') return;
+      stop();
+      if (event.error !== 'aborted') {
+        setError(local
+          ? 'On-device speech recognition stopped. Check your browser’s language pack and microphone settings.'
+          : 'Browser speech recognition stopped. Check your microphone permissions and try again.');
+      }
     };
     // Chrome ends recognition after silence; restart while we're still listening.
-    rec.onend = () => {
-      if (listeningRef.current) {
-        try {
-          rec.start();
-        } catch {
-          /* already started */
-        }
+    recognition.onend = () => {
+      if (signal.aborted) return;
+      try {
+        recognition.start();
+      } catch {
+        stop();
+        setError('Speech recognition stopped. Select Start listening to try again.');
       }
     };
-    rec.start();
-    recognitionRef.current = rec;
-  }, [lang]);
+    recognition.start();
+  }, [lang, stop]);
 
   const startTabRecording = useCallback(
-    (stream) => {
-      if (!hasTabSttKey) {
-        setError('Meeting tab audio is live. Configure the Track 1 Python service for transcription, or use a demo sentence.');
-        return;
-      }
+    (session, stream) => {
+      const signal = session.controller.signal;
       const audioOnly = new MediaStream(stream.getAudioTracks());
       const mimeType = pickRecorderMime();
 
       // Restart the recorder for every chunk so each blob is a standalone file
       // (timeslice chunks after the first lack container headers).
       const recordChunk = () => {
-        if (!listeningRef.current) return;
+        if (signal.aborted) return;
         const recorder = new MediaRecorder(audioOnly, mimeType ? { mimeType } : undefined);
         const parts = [];
         recorder.ondataavailable = (e) => {
-          if (e.data.size > 0) parts.push(e.data);
+          if (!signal.aborted && e.data.size > 0) parts.push(e.data);
         };
         recorder.onstop = () => {
-          recordChunk();
+          if (signal.aborted) return;
+          if (!audioOnly.getAudioTracks().some((track) => track.readyState === 'live')) {
+            stop();
+            return;
+          }
           const blob = new Blob(parts, { type: recorder.mimeType });
+          try {
+            recordChunk();
+          } catch {
+            stop();
+            setError('Tab recording stopped. Share the tab again to try another recording.');
+            return;
+          }
           if (blob.size < 2000) return; // silence
-          transcribeAudioBlob(blob)
+          transcribeAudioBlob(blob, signal)
             .then((text) => {
-              if (text) onFinalRef.current(text);
+              if (text && !signal.aborted) onFinalRef.current(text);
             })
-            .catch((err) => setError(err instanceof Error ? err.message : String(err)));
+            .catch(() => {
+              if (!signal.aborted) setError('Tab transcription failed. Check the transcription service and try again.');
+            });
         };
+        session.recorder = recorder;
         recorder.start();
-        recorderRef.current = recorder;
-        window.setTimeout(() => {
-          if (recorder.state !== 'inactive') recorder.stop();
+        session.timer = window.setTimeout(() => {
+          if (!signal.aborted && recorder.state !== 'inactive') recorder.stop();
         }, chunkMs);
       };
       recordChunk();
     },
-    [chunkMs],
+    [chunkMs, stop],
   );
 
-  const start = useCallback(async () => {
-    if (listeningRef.current) return;
+  const start = useCallback(async ({ localMic = false } = {}) => {
+    if (sessionRef.current) return;
+    const Ctor = source === 'mic' ? getSpeechRecognitionCtor() : null;
+    if (source === 'mic' && !Ctor) {
+      setError('Live microphone captions require a browser that supports speech recognition.');
+      return;
+    }
+    if (source === 'meeting_tab' && !hasTabSttKey) {
+      setError('Tab transcription is off. Select Microphone or try a demo sentence.');
+      return;
+    }
+
+    const session = { controller: new AbortController() };
+    const signal = session.controller.signal;
+    sessionRef.current = session;
+    setIsStarting(true);
     setError(null);
     try {
+      if (source === 'mic' && localMic) {
+        const availability = supportsLocalRecognition(Ctor)
+          ? await Ctor.available({ langs: [lang], processLocally: true })
+          : 'unavailable';
+        if (signal.aborted) return;
+        if (availability !== 'available') {
+          stop();
+          setError('On-device captions need a supported browser and an installed speech language pack.');
+          return;
+        }
+      }
       const stream = source === 'mic' ? await captureMicStream() : await captureMeetingTabStream();
-      streamRef.current = stream;
-      listeningRef.current = true;
+      if (signal.aborted) {
+        stopTracks(stream);
+        return;
+      }
+      session.stream = stream;
+      session.stopMeter = startLevelMeter(stream, setAudioLevel);
+      // The browser also provides a Stop Sharing control for display capture.
+      stream.getTracks().forEach((track) => track.addEventListener('ended', stop, { signal }));
+      if (source === 'mic') startMicRecognition(session, Ctor, localMic);
+      else startTabRecording(session, stream);
       setIsListening(true);
-      stopMeterRef.current = startLevelMeter(stream, setAudioLevel);
-      // If the user clicks Chrome's "Stop sharing" bar, tear everything down.
-      stream.getTracks().forEach((t) => t.addEventListener('ended', stop));
-
-      if (source === 'mic') startMicRecognition();
-      else startTabRecording(stream);
     } catch (err) {
+      if (signal.aborted) return;
       stop();
       const message =
         err instanceof DOMException && err.name === 'NotAllowedError'
@@ -263,22 +334,28 @@ export function useSpeechStream({
             ? err.message
             : String(err);
       setError(message);
+    } finally {
+      if (!signal.aborted) setIsStarting(false);
     }
-  }, [source, startMicRecognition, startTabRecording, stop]);
+  }, [source, lang, startMicRecognition, startTabRecording, stop]);
 
-  // Switching source mid-session stops the current capture.
-  useEffect(() => {
-    if (listeningRef.current) stop();
-  }, [source, stop]);
-
-  useEffect(() => stop, [stop]);
+  useLayoutEffect(() => {
+    stop();
+    window.addEventListener('pagehide', stop);
+    return () => {
+      window.removeEventListener('pagehide', stop);
+      if (release()) onSessionEndRef.current?.();
+    };
+  }, [source, release, stop]);
 
   return {
     isListening,
+    isStarting,
     interimTranscript,
     audioLevel,
     error,
     isMicSttSupported: getSpeechRecognitionCtor() !== null,
+    supportsLocalMicStt: supportsLocalRecognition(getSpeechRecognitionCtor()),
     start,
     stop,
   };

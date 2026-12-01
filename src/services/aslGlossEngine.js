@@ -8,8 +8,9 @@
 /** Model label used by App.jsx. Keep it in sync with the Python service. */
 export const GLOSS_MODEL = 'claude-opus-5-5';
 
-const track1ApiUrl = import.meta.env.VITE_TRACK1_API_URL?.trim().replace(/\/+$/, '') || '';
-export const hasLlmKey = Boolean(track1ApiUrl) && import.meta.env.VITE_TRACK1_LLM_ENABLED === 'true';
+const configuredApiBase = import.meta.env.VITE_TRACK1_API_URL?.trim() || '';
+const track1ApiUrl = configuredApiBase.replace(/\/+$/, '');
+export const hasLlmKey = Boolean(configuredApiBase) && import.meta.env.VITE_TRACK1_LLM_ENABLED === 'true';
 
 /* ------------------------------------------------------------------ */
 /* LLM path                                                            */
@@ -33,12 +34,14 @@ function coerceGlossResult(value) {
   return { glossTokens, facialCue, emotionTag, kidVisualPrompt, engine };
 }
 
-async function requestGloss(transcript, mode) {
+async function requestGloss(transcript, mode, signal) {
+  const timeout = AbortSignal.timeout(20_000);
   const response = await fetch(`${track1ApiUrl}/api/gloss`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ transcript, mode }),
-    signal: AbortSignal.timeout(20_000),
+    redirect: 'error',
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   if (!response.ok) throw new Error(`Gloss service returned HTTP ${response.status}`);
   const parsed = coerceGlossResult(await response.json());
@@ -108,7 +111,8 @@ export function mockGloss(transcript, mode) {
     if (!word) continue;
     const isPhraseToken = /[A-Z]/.test(word);
     if (!isPhraseToken && FILLERS.has(word)) continue;
-    const token = isPhraseToken ? word : (WORD_MAP[word] ?? word.toUpperCase());
+    const mapped = Object.hasOwn(WORD_MAP, word) ? WORD_MAP[word] : undefined;
+    const token = isPhraseToken ? word : (mapped ?? word.toUpperCase());
     if (TIME_TOKENS.has(token)) times.push(token);
     else if (WH_TOKENS.has(token)) wh.push(token);
     else rest.push(token);
@@ -131,24 +135,47 @@ export function mockGloss(transcript, mode) {
 /* Public API                                                          */
 /* ------------------------------------------------------------------ */
 
-const cache = new Map();
+const MAX_CACHED_GLOSSES = 32;
+const MAX_CACHED_TRANSCRIPT_LENGTH = 4096;
+let sessionCache = new Map();
 
-export async function convertToGloss(transcript, mode) {
-  const key = `${mode}::${transcript.trim().toLowerCase()}`;
-  const hit = cache.get(key);
-  if (hit) return hit;
+export function clearGlossCache() {
+  sessionCache.clear();
+  sessionCache = new Map();
+}
+
+function rememberGloss(cache, key, result) {
+  if (cache !== sessionCache || key === null) return;
+  cache.delete(key);
+  if (cache.size >= MAX_CACHED_GLOSSES) cache.delete(cache.keys().next().value);
+  cache.set(key, result);
+}
+
+export async function convertToGloss(transcript, mode, signal) {
+  signal?.throwIfAborted();
+  const cache = sessionCache;
+  const key = transcript.length <= MAX_CACHED_TRANSCRIPT_LENGTH
+    ? mode + '::' + transcript.trim().toLowerCase()
+    : null;
+  const cached = cache.get(key);
+  if (cached) {
+    rememberGloss(cache, key, cached);
+    return cached;
+  }
 
   if (hasLlmKey) {
     try {
-      const result = await requestGloss(transcript, mode);
-      if (result.engine === 'llm') cache.set(key, result);
+      const result = await requestGloss(transcript, mode, signal);
+      signal?.throwIfAborted();
+      if (result.engine === 'llm') rememberGloss(cache, key, result);
       return result;
-    } catch (err) {
-      console.warn('[aslGlossEngine] Gloss service failed, using mock engine.', err);
+    } catch {
+      signal?.throwIfAborted();
+      console.warn('[aslGlossEngine] Gloss service failed, using mock engine.');
     }
   }
 
   const result = { ...mockGloss(transcript, mode), engine: 'mock' };
-  if (!hasLlmKey) cache.set(key, result);
+  if (!hasLlmKey) rememberGloss(cache, key, result);
   return result;
 }

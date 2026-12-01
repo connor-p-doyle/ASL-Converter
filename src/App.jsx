@@ -9,11 +9,11 @@
  * Feature work should happen inside the components/services; keep this file
  * to wiring so merges stay painless.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LoaderCircle, Send, Zap } from 'lucide-react';
 import { initialVoiceOsState } from './types/voiceOs';
-import { useSpeechStream } from './services/speechStream';
-import { convertToGloss, GLOSS_MODEL, hasLlmKey } from './services/aslGlossEngine';
+import { hasTabSttKey, useSpeechStream } from './services/speechStream';
+import { clearGlossCache, convertToGloss, GLOSS_MODEL, hasLlmKey } from './services/aslGlossEngine';
 import { findCachedResult, getDemoSentences } from './services/demoCache';
 import { extractActionItems, mergeActionItems } from './services/actionItemExtractor';
 import { needsFingerspelling } from './data/aslSignLibrary';
@@ -69,12 +69,34 @@ export default function App() {
   const [isTranslating, setIsTranslating] = useState(false);
   const [showDemos, setShowDemos] = useState(false);
   const [practicePick, setPracticePick] = useState(null);
+  const [practiceOpen, setPracticeOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(readInitialDarkMode);
-  const requestIdRef = useRef(0);
+  const pendingGlossRef = useRef(null);
+  const capturePromptRef = useRef(null);
 
   const corporate = state.mode === 'corporate';
 
   /* ---------------- translation pipeline ---------------- */
+
+  const cancelGlossRequest = useCallback(() => {
+    pendingGlossRef.current?.abort();
+    pendingGlossRef.current = null;
+  }, []);
+
+  const resetGlossSession = useCallback(() => {
+    cancelGlossRequest();
+    clearGlossCache();
+    setIsTranslating(false);
+  }, [cancelGlossRequest]);
+
+  useLayoutEffect(() => {
+    window.addEventListener('pagehide', resetGlossSession);
+    return () => {
+      window.removeEventListener('pagehide', resetGlossSession);
+      cancelGlossRequest();
+      clearGlossCache();
+    };
+  }, [cancelGlossRequest, resetGlossSession]);
 
   const applyResult = useCallback(
     (transcript, result, speaker) => {
@@ -99,27 +121,35 @@ export default function App() {
     async (transcript) => {
       const text = transcript.trim();
       if (!text) return;
-      const requestId = ++requestIdRef.current;
+      cancelGlossRequest();
 
       const cached = findCachedResult(text, state.mode);
       if (cached) {
         applyResult(text, cached, speakerName);
         setEngineLabel('Demo cache');
+        setIsTranslating(false);
         return;
       }
 
+      const controller = new AbortController();
+      pendingGlossRef.current = controller;
       patch({ rawTranscript: text });
       setIsTranslating(true);
       try {
-        const result = await convertToGloss(text, state.mode);
-        if (requestId !== requestIdRef.current) return; // a newer phrase already won
+        const result = await convertToGloss(text, state.mode, controller.signal);
+        if (controller.signal.aborted) return;
         applyResult(text, result, speakerName);
         setEngineLabel(result.engine === 'llm' ? LLM_LABEL : MOCK_LABEL);
+      } catch {
+        if (!controller.signal.aborted) setEngineLabel('Translation unavailable');
       } finally {
-        if (requestId === requestIdRef.current) setIsTranslating(false);
+        if (pendingGlossRef.current === controller) {
+          pendingGlossRef.current = null;
+          setIsTranslating(false);
+        }
       }
     },
-    [state.mode, speakerName, applyResult, patch],
+    [state.mode, speakerName, applyResult, patch, cancelGlossRequest],
   );
 
   const speech = useSpeechStream({
@@ -127,22 +157,24 @@ export default function App() {
     onFinalTranscript: (text) => {
       void translate(text);
     },
+    onSessionEnd: resetGlossSession,
   });
-
-  useEffect(() => {
-    patch({ isListening: speech.isListening });
-  }, [speech.isListening, patch]);
 
   /* ---------------- handlers ---------------- */
 
+  const endCaptureSession = () => {
+    if (!speech.stop()) resetGlossSession();
+  };
+
   const handleEditionChange = (mode) => {
     if (mode === state.mode) return;
-    speech.stop();
-    requestIdRef.current++;
+    endCaptureSession();
     setSpeakerName(defaultSpeaker(mode, state.learnerLevel));
     setActive({ index: -1, token: null, fingerspelled: false });
     setPracticePick(null);
+    setPracticeOpen(false);
     setShowDemos(false);
+    setTyped('');
     patch({
       ...initialVoiceOsState,
       mode,
@@ -154,6 +186,8 @@ export default function App() {
   };
 
   const handlePlatformChange = (meetingPlatform) => {
+    if (meetingPlatform === state.meetingPlatform) return;
+    endCaptureSession();
     patch({ meetingPlatform, audioSource: getPlatform(meetingPlatform).defaultSource });
   };
 
@@ -172,16 +206,34 @@ export default function App() {
     }
   };
 
-  const handleSourceChange = (audioSource) => patch({ audioSource });
+  const handleSourceChange = (audioSource) => {
+    if (audioSource === state.audioSource) return;
+    endCaptureSession();
+    patch({ audioSource });
+  };
 
   const toggleListening = () => {
-    if (speech.isListening) speech.stop();
-    else void speech.start();
+    if (speech.isStarting || speech.isListening) {
+      endCaptureSession();
+      return;
+    }
+    if ((state.audioSource === 'meeting_tab' && !hasTabSttKey)
+        || (state.audioSource === 'mic' && !speech.isMicSttSupported)) {
+      // The hook reports the unsupported mode before requesting capture.
+      void speech.start();
+      return;
+    }
+    capturePromptRef.current?.showModal();
+  };
+
+  const confirmCapture = (localMic = false) => {
+    capturePromptRef.current?.close();
+    resetGlossSession();
+    void speech.start({ localMic });
   };
 
   const runDemo = (demo) => {
-    if (speech.isListening) speech.stop();
-    requestIdRef.current++;
+    endCaptureSession();
     setSpeakerName(demo.speaker);
     setEngineLabel('Demo cache');
     if (demo.platform) patch({ meetingPlatform: demo.platform, audioSource: getPlatform(demo.platform).defaultSource });
@@ -235,6 +287,7 @@ export default function App() {
   );
 
   const demos = getDemoSentences(state.mode);
+  const sharingTab = state.audioSource === 'meeting_tab';
 
   const translationControls = (
     <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] p-2.5 shadow-[var(--app-shadow)]">
@@ -274,6 +327,11 @@ export default function App() {
           <span>Demos</span>
         </button>
       </div>
+      {hasLlmKey && (
+        <p className="text-xs text-[var(--app-muted)]">
+          Online translation sends submitted text to Anthropic through the Sona server.
+        </p>
+      )}
 
       {showDemos && (
         <div className="flex flex-wrap items-center gap-2 border-t border-[var(--app-border)] pt-2">
@@ -322,7 +380,7 @@ export default function App() {
             <AudioSourcePicker
               source={state.audioSource}
               onSourceChange={handleSourceChange}
-              isListening={state.isListening}
+              isListening={speech.isListening}
               onToggleListening={toggleListening}
               audioLevel={speech.audioLevel}
               error={speech.error}
@@ -333,6 +391,52 @@ export default function App() {
         </header>
 
         {translationControls}
+
+        <dialog
+          ref={capturePromptRef}
+          aria-labelledby="capture-consent-title"
+          aria-describedby="capture-consent-description"
+          className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] p-5 text-[var(--app-ink)] shadow-xl backdrop:bg-black/60"
+        >
+          <h2 id="capture-consent-title" className="text-lg font-bold">
+            {sharingTab ? 'Share meeting audio' : 'Use your microphone'}
+          </h2>
+          <div id="capture-consent-description" className="mt-2 space-y-2 text-sm text-[var(--app-muted)]">
+            <p>
+              {sharingTab
+                ? 'Sona sends audio from the shared tab to its transcription server and configured speech-to-text provider.'
+                : 'Browser speech recognition may send microphone audio to your browser’s speech service.'}
+            </p>
+            {hasLlmKey && <p>Sona also sends the transcript to Anthropic for translation.</p>}
+            <p>Start only with permission from the people whose audio you’ll capture.</p>
+          </div>
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <button
+              autoFocus
+              type="button"
+              onClick={() => capturePromptRef.current?.close()}
+              className="rounded-xl border border-[var(--app-border)] px-3 py-2 text-sm font-semibold"
+            >
+              Cancel
+            </button>
+            {!sharingTab && speech.supportsLocalMicStt && (
+              <button
+                type="button"
+                onClick={() => confirmCapture(true)}
+                className="rounded-xl border border-[var(--app-border)] px-3 py-2 text-sm font-semibold"
+              >
+                Use on-device speech recognition
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => confirmCapture()}
+              className="rounded-xl bg-[var(--app-accent)] px-3 py-2 text-sm font-semibold text-[var(--app-on-accent)]"
+            >
+              {sharingTab ? 'Share tab audio' : 'Use browser speech recognition'}
+            </button>
+          </div>
+        </dialog>
 
         {/* Edition content */}
         {corporate ? (
@@ -348,7 +452,8 @@ export default function App() {
               interimTranscript={speech.interimTranscript}
               emotionTag={state.emotionTag}
               facialCue={state.facialCue}
-              isListening={state.isListening}
+              isListening={speech.isListening}
+              isStarting={speech.isStarting}
               audioSource={state.audioSource}
               audioLevel={speech.audioLevel}
               onToggleListening={toggleListening}
@@ -381,6 +486,7 @@ export default function App() {
               onReplay={() => setPlayKey((k) => k + 1)}
               onToggleListening={toggleListening}
               isListening={speech.isListening}
+              isStarting={speech.isStarting}
               listeningError={speech.error}
               onPlayExample={(transcript, glossTokens) =>
                 runDemo({
@@ -394,8 +500,20 @@ export default function App() {
               }
             />
 
-            <details className="education-options rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] p-3 shadow-[var(--app-shadow)]">
-              <summary className="education-disclosure-button">Sign practice</summary>
+            <details
+              open={practiceOpen}
+              onToggle={(event) => setPracticeOpen(event.currentTarget.open)}
+              className="education-options rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] p-3 shadow-[var(--app-shadow)]"
+            >
+              <summary
+                className="education-disclosure-button"
+                onClick={(event) => {
+                  event.preventDefault();
+                  setPracticeOpen((open) => !open);
+                }}
+              >
+                Sign practice
+              </summary>
               <div className="mt-3 grid gap-3">
                 {state.aslGlossTokens.length > 0 && (
                   <div className="flex flex-wrap items-center justify-center gap-2">
@@ -418,7 +536,11 @@ export default function App() {
                 )}
 
                 <div className="mx-auto w-full max-w-3xl">
-                  <PracticeMirror targetGloss={practiceTarget} level={state.learnerLevel} />
+                  <PracticeMirror
+                    targetGloss={practiceTarget}
+                    level={state.learnerLevel}
+                    cameraEnabled={practiceOpen}
+                  />
                 </div>
               </div>
             </details>

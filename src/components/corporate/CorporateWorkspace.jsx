@@ -23,6 +23,7 @@ export default function CorporateWorkspace({
   interimTranscript = '',
   emotionTag,
   isListening,
+  isStarting = false,
   audioSource,
   audioLevel,
   onToggleListening,
@@ -87,14 +88,14 @@ export default function CorporateWorkspace({
             <button
               type="button"
               onClick={onToggleListening}
-              aria-label={isListening ? 'Stop listening' : 'Start listening'}
+              aria-label={isStarting ? 'Cancel audio request' : isListening ? 'Stop listening' : 'Start listening'}
               className={`relative flex h-20 w-20 items-center justify-center rounded-full text-white shadow-lg transition-all active:scale-95 ${
                 isListening
                   ? 'bg-[var(--app-live)] shadow-rose-500/30 hover:brightness-110'
                   : 'bg-[var(--app-accent)] shadow-sky-500/30 hover:bg-[var(--app-accent-hover)]'
               }`}
             >
-              {isListening ? <Square className="h-8 w-8" /> : <Radio className="h-8 w-8" />}
+              {isListening || isStarting ? <Square className="h-8 w-8" /> : <Radio className="h-8 w-8" />}
               {/* Audio level ring */}
               {isListening && (
                 <span
@@ -107,7 +108,7 @@ export default function CorporateWorkspace({
 
             <div>
               <p className="text-base font-extrabold text-[var(--app-ink)]">
-                {isListening ? 'Listening…' : 'Tap to start signing'}
+                {isStarting ? 'Waiting for audio permission…' : isListening ? 'Listening…' : 'Tap to start signing'}
               </p>
               <p className="mt-0.5 max-w-[22rem] text-xs font-medium text-[var(--app-muted)]">
                 {isListening ? 'Signing everything it hears in real time' : sourceHint}

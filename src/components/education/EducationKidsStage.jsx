@@ -48,10 +48,12 @@ export default function EducationKidsStage({
   onPlayExample,
   onToggleListening,
   isListening = false,
+  isStarting = false,
   listeningError,
   renderWordSign,
 }) {
   const settingsId = useId();
+  const listeningLabel = isStarting ? 'Cancel audio request' : isListening ? 'Stop listening' : 'Start listening';
   const [settingsOpen, setSettingsOpen] = useState(true);
   const [display, setDisplay] = useState({
     signs: true, pictures: true, words: true, captions: true,
@@ -179,10 +181,10 @@ export default function EducationKidsStage({
               type="button"
               onClick={onToggleListening}
               aria-pressed={isListening}
-              aria-label={isListening ? 'Stop listening' : 'Start listening'}
-              title={isListening ? 'Stop listening' : 'Start listening'}
+              aria-label={listeningLabel}
+              title={listeningLabel}
             >
-              {isListening ? <MicOff aria-hidden="true" size={20} /> : <Mic aria-hidden="true" size={20} />}
+              {isListening || isStarting ? <MicOff aria-hidden="true" size={20} /> : <Mic aria-hidden="true" size={20} />}
             </button>
           )}
           {onReplay && (
