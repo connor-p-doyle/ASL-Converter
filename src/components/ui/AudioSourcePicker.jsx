@@ -1,7 +1,6 @@
 /**
- * PERSON 1 — Two-mode audio picker: Online Meeting (tab capture) or Mic.
- * The Listen/Stop button is rendered separately in the workspace hero area;
- * this component only handles the source toggle + error display.
+ * Picks up audio source for the meeting. This is shown when the user has the caption feature
+ * selected and the user has not yet selected an audio source.
  */
 import { Mic, MonitorUp } from 'lucide-react';
 

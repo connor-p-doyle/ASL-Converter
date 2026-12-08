@@ -1,9 +1,6 @@
 /**
- * PERSON 4 — Education (Learn) stage.
- *
- * Lives inside the shared app shell (same top bar, container width and theme as
- * Work). Keeps Education's own character: colourful word cards with ASL sign
- * visuals, the lip-reading + caption panel, and the learning-tools sidebar.
+ * Sign language education section
+ * displays signs, icons, and helpful information for kids and learners.
  */
 import { useId, useState } from 'react';
 import { Baby, GraduationCap, Mic, MicOff, RotateCcw } from 'lucide-react';
